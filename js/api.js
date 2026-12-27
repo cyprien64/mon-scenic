@@ -15,12 +15,13 @@ const params = o => new URLSearchParams(o).toString();
 
 export async function lieux(q, pres) {
   const d = await json('https://photon.komoot.io/api/?' + params({ q, limit: 6, lang: 'fr', ...(pres ? { lat: pres.lat, lon: pres.lon } : {}) }), { duree: 60 });
+  const vus = new Set();
   return d.features.map(f => {
     const p = f.properties, [lon, lat] = f.geometry.coordinates;
     const rue = [p.housenumber, p.street].filter(Boolean).join(' ');
     const nom = [...new Set([p.name || rue, p.name && rue, p.city, p.city ? '' : p.state, p.countrycode === 'FR' ? '' : p.country].filter(Boolean))].join(', ');
     return { nom, lat, lon };
-  });
+  }).filter(l => !vus.has(l.nom) && vus.add(l.nom));
 }
 
 // Prévisions MET Norway : [{t: Date, temp, vent (m/s), dir (d'où il vient), pluie (mm/h)}]
