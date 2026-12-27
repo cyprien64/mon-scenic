@@ -1,5 +1,5 @@
 // Garde l'application hors ligne. Les données en direct ne sont jamais mises en réserve ici.
-const V = 'scenic-4';
+const V = 'scenic-5';
 const FICHIERS = ['./', 'index.html', 'css/style.css', 'js/app.js', 'js/calc.js', 'js/api.js', 'js/contenu.js', 'js/voiture3d.js', 'lib/leaflet/leaflet.js', 'lib/leaflet/leaflet.css', 'manifest.webmanifest', 'icons/icone.svg', 'icons/icone-180.png', 'icons/icone-192.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FICHIERS.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('scenic-') && x !== V).map(x => caches.delete(x)))).then(() => self.clients.claim())));

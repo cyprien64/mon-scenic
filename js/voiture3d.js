@@ -16,7 +16,7 @@ export const POINTS = {
 export async function monter(z, { choisi, calme }) {
   const rendu = new T.WebGLRenderer({ antialias: true, alpha: true }); // lève une erreur si la 3D n'est pas disponible
   rendu.setPixelRatio(Math.min(2, devicePixelRatio)); rendu.toneMapping = T.ACESFilmicToneMapping; rendu.toneMappingExposure = 1.15;
-  rendu.shadowMap.enabled = true; rendu.shadowMap.type = T.PCFSoftShadowMap;
+  rendu.shadowMap.enabled = true;
   const sc = new T.Scene(), cam = new T.PerspectiveCamera(32, 1, .1, 60), pm = new T.PMREMGenerator(rendu);
   sc.environment = pm.fromScene(new T.RoomEnvironment(), .03).texture; sc.environmentIntensity = .5;
   const sol = new T.DirectionalLight(0xffffff, 2.2); sol.position.set(3, 7, 4); sol.castShadow = true; sol.shadow.mapSize.set(1024, 1024); sol.shadow.radius = 8;
