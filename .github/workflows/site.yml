@@ -13,11 +13,11 @@ jobs:
     environment: { name: github-pages, url: '${{ steps.p.outputs.page_url }}' }
     steps:
       - uses: actions/checkout@v5
-      - run: node --test tests/calc.test.mjs
+      - run: node --test tests/calc.test.mjs tests/donnees.test.mjs
       - name: Rassembler les bornes
         run: python3 outils/bornes.py "$PWD/data"
       - name: Préparer le site
-        run: mkdir ../site && cp -R index.html sw.js manifest.webmanifest .nojekyll css js lib icons data ../site/ && mkdir ../site/3d && cp 3d/voiture.glb 3d/voiture.usdz ../site/3d/ && mv ../site _site
+        run: mkdir ../site && cp -R index.html 404.html sw.js manifest.webmanifest .nojekyll css js lib icons img data ../site/ && mkdir ../site/3d && cp 3d/voiture.glb 3d/voiture.usdz ../site/3d/ && mv ../site _site
       - uses: actions/upload-pages-artifact@v3
       - id: p
         uses: actions/deploy-pages@v4

@@ -26,7 +26,8 @@ export const borne = (x, a, b) => Math.min(b, Math.max(a, x));
 
 export function voiture(reglages) {
   const v = VERSIONS[reglages.version] || VERSIONS.v25;
-  return { ...v, ac: reglages.ac22 ? 22 : v.ac };
+  const cap = +reglages.vehicule?.cap; // capacité utile corrigée par l'utilisateur
+  return { ...v, ac: reglages.ac22 ? 22 : v.ac, cap: cap >= 40 && cap <= 120 ? cap : v.cap };
 }
 
 // ---------- Consommation ----------
@@ -111,7 +112,7 @@ export function planMaison({ car, maintenant, depart, soc, cible, kw, prix, eco 
 }
 
 // Semaine : chaque soir, faut-il brancher pour rouler demain sans passer sous la réserve ?
-export function planSemaine({ car, soc, kms, consoMoy, reserve = 20, plafond = 80 }) {
+export function planSemaine({ car, soc, kms, consoMoy, reserve = 20, plafond = 80, travail = [] }) {
   const jours = [];
   for (let i = 0; i < kms.length; i++) {
     const pct = kms[i] * consoMoy / car.cap;
@@ -121,8 +122,10 @@ export function planSemaine({ car, soc, kms, consoMoy, reserve = 20, plafond = 8
       const cible = borne(Math.ceil(Math.max(plafond, pct + reserve)), plafond, 100);
       if (cible > soc) { branche = { de: soc, a: cible }; soc = cible; }
     }
-    const fin = soc - pct;
-    jours.push({ km: kms[i], matin, branche, depart: soc, fin: Math.max(0, fin), borneEnRoute: fin < Math.min(reserve, 10) });
+    // Au travail : branchée entre l'aller et le retour, jusqu'au plafond. travail[i] = % qu'on peut y reprendre.
+    const surPlace = Math.min(travail[i] || 0, Math.max(0, plafond - (soc - pct / 2)));
+    const fin = soc - pct + surPlace;
+    jours.push({ km: kms[i], travail: surPlace, matin, branche, depart: soc, fin: Math.max(0, fin), borneEnRoute: fin < Math.min(reserve, 10) });
     soc = Math.max(0, fin);
   }
   return jours;
@@ -166,7 +169,7 @@ export function profil(tr, car, o, meteo = () => ({}), alti = () => null) {
     // OSRM compte 80 % de la vitesse limite : on retrouve la vitesse réelle hors ville.
     const libre = s.v >= 60, v = libre ? Math.min(s.v / 0.8, o.vitesse) : s.v;
     const vent = w.vent ? w.vent * 0.6 * Math.cos((w.dir - cap(s.a, s.b)) * Math.PI / 180) : 0; // 0,6 : vent plus faible au ras du sol
-    let kwh = conso(v, { ...o, temp: o.temp ?? w.temp ?? 15, vent }) * s.d / 100;
+    let kwh = (o.fixe || conso(v, { ...o, temp: o.temp ?? w.temp ?? 15, vent })) * s.d / 100;
     const h1 = alti(s.km - s.d), h2 = alti(s.km);
     if (h1 != null && h2 != null) { const j = masse * 9.81 * (h2 - h1) / 3.6e6; kwh += j > 0 ? j / 0.9 : j * 0.8; }
     e += kwh / car.cap * 100;
@@ -183,7 +186,7 @@ function au(prof, x, c) {
 
 // Meilleure suite d'arrêts (temps total minimal). bornes : [{km, kw, n, ecart}]
 export function planArrets(prof, car, bornes, o) {
-  const { soc, minArret = 10, minFin = 15, max = 80, froid = 1, tous = false } = o;
+  const { soc, minArret = 10, minFin = 15, max = 80, froid = 1, tous = false, penalite = 0, minParEuro = 0 } = o;
   const fin = prof[prof.length - 1];
   const N = [{ km: 0 }, ...[...bornes].sort((a, b) => a.km - b.km), { km: fin.km }];
   const E = N.map(n => au(prof, n.km, 'e')), T = N.map(n => au(prof, n.km, 't'));
@@ -193,8 +196,10 @@ export function planArrets(prof, car, bornes, o) {
     const part = new Float64Array(101).fill(Infinity), src = new Array(101);
     if (!i) { part[Math.floor(soc)] = 0; }
     else {
-      const p = Math.min(150, N[i].kw), C = courbes[p] ||= cumulDC(car, p, froid);
-      const frais = 6 + (N[i].n < 4 ? 6 : 0) + 2 * (N[i].ecart || 0);
+      const p = Math.min(150, N[i].kw), C0 = courbes[p] ||= cumulDC(car, p, froid), x = N[i].px;
+      // minParEuro : combien de minutes on accepte de perdre pour économiser 1 €
+      const C = minParEuro && x ? C0.map((m, b) => m * (1 + minParEuro * x.heure / 60) + minParEuro * x.kwh * b / 100 * car.cap / REND_DC) : C0;
+      const frais = 6 + penalite + (minParEuro && x ? minParEuro * x.fixe : 0) + (N[i].n < 4 ? 6 : 0) + 2 * (N[i].ecart || 0);
       let best = Infinity, ba = 0;
       for (let b = 0; b <= Math.max(max, 0); b++) {
         if (best < Infinity) { part[b] = best + C[b] + frais; src[b] = ba; }
@@ -282,9 +287,12 @@ export function prixTarif(texte) {
 export function charge(b, car, de, a, reseaux, froid = 1) {
   const kw = b.ccs ? Math.min(150, b.kw) : Math.min(car.ac, b.kw || car.ac), pris = Math.max(0, a - de) / 100 * car.cap;
   const kwh = pris / (b.ccs ? REND_DC : REND_AC), minutes = a <= de ? 0 : b.ccs ? minutesDC(car, de, a, kw, froid) : kwh / kw * 60;
+  const p = tarifBorne(b, reseaux);
+  return { kw, minutes, kwh, euros: p.kwh * kwh + p.fixe + p.heure * minutes / 60, prix: p.kwh, sur: p.sur };
+}
+export function tarifBorne(b, reseaux) {
   const t = b.pay & 16 && !b.tarif ? { kwh: 0, fixe: 0, heure: 0 } : prixTarif(b.tarif);
-  const p = t || { kwh: prixReseau(b, reseaux), fixe: 0, heure: 0 };
-  return { kw, minutes, kwh, euros: p.kwh * kwh + p.fixe + p.heure * minutes / 60, prix: p.kwh, sur: !!t };
+  return t ? { ...t, sur: true } : { kwh: prixReseau(b, reseaux), fixe: 0, heure: 0, sur: false };
 }
 export const PRIX_AC = 0.45; // prix courant supposé d'une borne lente dont le tarif n'est pas publié
 export function prixReseau(b, reseaux) {
@@ -337,6 +345,34 @@ export function bilan(charges, r) {
   };
 }
 export function calage(trajets) {
-  const l = trajets.slice(-8).map(t => t.conso / conso(ALLURES[t.allure], { temp: t.temp }));
+  const l = trajets.filter(t => t.conso > 0 && !t.estime).slice(-8).map(t => t.conso / conso(ALLURES[t.allure], { temp: t.temp }));
   return l.length ? borne(l.reduce((a, b) => a + b, 0) / l.length, 0.75, 1.35) : 1;
+}
+
+// ---------- Stratégies de trajet ----------
+export const STRATEGIES = {
+  rapide: { nom: 'Le plus rapide', d: 'Durée totale la plus courte', regle: () => ({}) },
+  eco: { nom: 'Le plus économique', d: '110 km/h au plus, bornes les moins chères', vitesse: 110, regle: () => ({ minParEuro: 6 }) },
+  arrets: { nom: 'Le moins d’arrêts', d: 'Charges plus longues, jusqu’à 95 %', regle: o => ({ penalite: 60, max: Math.max(o.max, 95) }) },
+};
+export const CONDUITES = { douce: { nom: 'Souple', f: 0.94 }, normale: { nom: 'Normale', f: 1 }, vive: { nom: 'Dynamique', f: 1.1 } };
+// Niveau de batterie le long d'un trajet : [[km, %]], avec une marche verticale à chaque recharge.
+export function courbeBatterie(prof, arrets, soc) {
+  const pts = [[0, soc]]; let base = soc, i = 0;
+  for (const s of prof) {
+    while (i < arrets.length && s.km > arrets[i].km + 1e-6) { const a = arrets[i++]; pts.push([a.km, a.arrivee], [a.km, a.depart]); base = a.depart + au(prof, a.km, 'e'); }
+    pts.push([s.km, Math.max(0, base - s.e)]);
+  }
+  return pts;
+}
+
+// ---------- Simulateur de recharge ----------
+// Lente (AC) : puissance constante limitée par le chargeur. Rapide (DC) : courbe de la voiture, ou puissance moyenne choisie.
+export function simule({ car, de, a, kw, dc = false, prix = 0, rend = dc ? REND_DC : REND_AC, moyenne = 0 }) {
+  const pct = Math.max(0, a - de), batterie = pct / 100 * car.cap, kwh = batterie / rend, max = dc ? Math.min(150, kw) : Math.min(kw, car.ac);
+  let h = 0;
+  if (moyenne > 0) h = kwh / Math.min(moyenne, max);
+  else if (!dc) h = kwh / max;
+  else for (let s = de; s < a; s++) { const d = Math.min(1, a - s); h += d / 100 * car.cap / rend / puissanceDC(car.courbe, s + d / 2, max); }
+  return { batterie, kwh, minutes: h * 60, euros: kwh * prix, moyenne: h ? kwh / h : 0, max, pertes: kwh - batterie };
 }

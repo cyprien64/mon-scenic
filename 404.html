@@ -1,0 +1,6 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><title>Mon Scenic</title>
+<script>
+// GitHub Pages ne connaît pas les écrans : /mon-scenic/dashboard devient /mon-scenic/#/dashboard
+const p = location.pathname.split('/').filter(Boolean), base = location.hostname.endsWith('github.io') ? '/' + p.shift() + '/' : '/';
+location.replace(base + (/^[a-z]+(\/[a-z0-9-]+)?$/.test(p.join('/')) ? '#/' + p.join('/') : ''));
+</script><p><a href="/mon-scenic/">Ouvrir Mon Scenic</a></p></html>
