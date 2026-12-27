@@ -16,14 +16,15 @@ export const POINTS = {
 export async function monter(z, { choisi, calme }) {
   const rendu = new T.WebGLRenderer({ antialias: true, alpha: true }); // lève une erreur si la 3D n'est pas disponible
   rendu.setPixelRatio(Math.min(2, devicePixelRatio)); rendu.toneMapping = T.ACESFilmicToneMapping; rendu.toneMappingExposure = 1.15;
-  rendu.shadowMap.enabled = true;
   const sc = new T.Scene(), cam = new T.PerspectiveCamera(32, 1, .1, 60), pm = new T.PMREMGenerator(rendu);
   sc.environment = pm.fromScene(new T.RoomEnvironment(), .03).texture; sc.environmentIntensity = .5;
-  const sol = new T.DirectionalLight(0xffffff, 2.2); sol.position.set(3, 7, 4); sol.castShadow = true; sol.shadow.mapSize.set(1024, 1024); sol.shadow.radius = 8;
-  Object.assign(sol.shadow.camera, { left: -3.4, right: 3.4, top: 3.4, bottom: -3.4, near: 1, far: 16 }); sc.add(sol);
-  const ombre = new T.Mesh(new T.CircleGeometry(7, 48), new T.ShadowMaterial({ opacity: .38 })); ombre.rotation.x = -Math.PI / 2; ombre.receiveShadow = true; sc.add(ombre);
+  const sol = new T.DirectionalLight(0xffffff, 2.2); sol.position.set(3, 7, 4); sc.add(sol);
+  // Ombre peinte sous la voiture : même rendu sur tous les téléphones
+  const toile = document.createElement('canvas'); toile.width = 256; toile.height = 128; const x = toile.getContext('2d'); x.scale(2, 1);
+  const d = x.createRadialGradient(64, 64, 8, 64, 64, 64); d.addColorStop(0, '#000c'); d.addColorStop(.62, '#0008'); d.addColorStop(1, '#0000'); x.fillStyle = d; x.fillRect(0, 0, 128, 128);
+  const tex = new T.CanvasTexture(toile), ombre = new T.Mesh(new T.PlaneGeometry(5.9, 2.9), new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false })); ombre.rotation.x = -Math.PI / 2; sc.add(ombre);
   let auto;
-  const fini = () => { arret(); vus.disconnect(); taille.disconnect(); ctl.dispose(); sc.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); }); sc.environment.dispose(); pm.dispose(); rendu.dispose(); rendu.forceContextLoss(); z.replaceChildren(); };
+  const fini = () => { arret(); vus.disconnect(); taille.disconnect(); ctl.dispose(); sc.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); }); tex.dispose(); sc.environment.dispose(); pm.dispose(); rendu.dispose(); rendu.forceContextLoss(); z.replaceChildren(); };
   const ctl = new T.OrbitControls(cam, rendu.domElement);
   Object.assign(ctl, { enableDamping: true, enablePan: false, minDistance: 4.5, maxDistance: 12, maxPolarAngle: 1.53, autoRotate: !calme, autoRotateSpeed: .7 }); ctl.target.set(0, .7, 0);
   rendu.domElement.style.touchAction = 'pan-y'; // le doigt vertical continue de faire défiler la page
@@ -34,7 +35,6 @@ export async function monter(z, { choisi, calme }) {
   });
   let but = null, trappe, actif = false, demande = 0, dernier = 0;
   const v = new T.Vector3(), w = new T.Vector3();
-  const loin = () => cam.aspect < 1.2 ? 1.08 : 1;
   function image(t) {
     demande = actif ? requestAnimationFrame(image) : 0;
     const dt = Math.min(.1, (t - dernier) / 1000); dernier = t;
@@ -51,19 +51,19 @@ export async function monter(z, { choisi, calme }) {
   }
   const arret = () => { actif = false; cancelAnimationFrame(demande); demande = 0; };
   const marche = () => { if (!actif) { actif = true; dernier = performance.now(); demande = requestAnimationFrame(image); } };
-  const taille = new ResizeObserver(() => { const L = z.clientWidth, H = z.clientHeight; if (!L || !H) return; cam.aspect = L / H; cam.fov = cam.aspect < 1.2 ? 40 : 30; cam.updateProjectionMatrix(); rendu.setSize(L, H); });
+  const taille = new ResizeObserver(() => { const L = z.clientWidth, H = z.clientHeight; if (!L || !H) return; cam.aspect = L / H; cam.fov = Math.min(46, Math.max(26, 2 * Math.atan(.46 / cam.aspect) * 180 / Math.PI)); /* toute la longueur tient en largeur */ cam.updateProjectionMatrix(); rendu.setSize(L, H); });
   const vus = new IntersectionObserver(e => e[0].isIntersecting ? marche() : arret()); // aucune image calculée hors de l'écran
   try { auto = (await new T.GLTFLoader().loadAsync('3d/voiture.glb')).scene; } catch (e) { fini(); throw e; }
   auto.traverse(o => {
     if (!o.isMesh) return;
-    o.castShadow = true; const m = o.material.name;
+    const m = o.material.name;
     if (/^Feu/.test(m)) { feux.push(o.material); o.material.jour = o.material.emissiveIntensity; }
     if (m === 'Trappe') { trappe = o; o.material.emissive = new T.Color(0x2f8bff); o.material.emissiveIntensity = 0; }
   });
   sc.add(auto); z.replaceChildren(rendu.domElement, ...points.map(x => x.b)); taille.observe(z); vus.observe(z);
   return {
     fini,
-    vers(id) { ctl.autoRotate = false; but = (id === 'dessus' ? P(-.02, 0, 8.6) : id ? POINTS[id].vue : P(5, -4.3, 1.7)).clone().multiplyScalar(id === 'dessus' ? 1 : loin()); if (trappe) { trappe.allume = id === 'trappe'; if (!trappe.allume) trappe.material.emissiveIntensity = 0; } points.forEach(x => x.b.setAttribute('aria-pressed', x.b.dataset.point === id)); },
+    vers(id) { ctl.autoRotate = false; but = (id === 'dessus' ? P(-.02, 0, 8.6) : id ? POINTS[id].vue : P(5, -4.3, 1.7)).clone(); if (trappe) { trappe.allume = id === 'trappe'; if (!trappe.allume) trappe.material.emissiveIntensity = 0; } points.forEach(x => x.b.setAttribute('aria-pressed', x.b.dataset.point === id)); },
     nuit(n) { sc.environmentIntensity = n ? .3 : .5; sol.intensity = n ? .5 : 2.2; for (const m of feux) m.emissiveIntensity = m.jour * (n ? 3.5 : 1); },
   };
 }
