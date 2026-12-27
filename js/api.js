@@ -1,5 +1,5 @@
 // Services publics gratuits, sans clé. Chaque appel a une limite de temps et une erreur claire.
-import { nettoieBornes } from './calc.js';
+import { nettoieBornes, decode, lireEtats, presDeRoute, km } from './calc.js';
 
 const cache = new Map();
 async function json(url, { duree = 10, delai = 25000, ...opt } = {}) {
@@ -7,7 +7,7 @@ async function json(url, { duree = 10, delai = 25000, ...opt } = {}) {
   if (c && Date.now() - c.t < duree * 60000) return c.v;
   const r = await fetch(url, { ...opt, signal: AbortSignal.timeout(delai) });
   if (!r.ok) throw new Error(`réponse ${r.status}`);
-  const v = await r.json();
+  const v = opt.lit ? opt.lit(await r.text()) : await r.json();
   cache.set(cle, { t: Date.now(), v });
   return v;
 }
@@ -81,7 +81,24 @@ async function odre(where, kw, limit = 1000) {
   const d = await json(ODRE + 'bornes-irve/records?' + params({ where: `puissance_nominale>=${kw} and (${where})`, group_by: CHAMPS, select: 'count(*) as n,max(puissance_nominale) as p,max(date_maj) as maj', order_by: 'p desc', limit }), { duree: 120 });
   return d.results;
 }
+// Base complète du site, refaite chaque nuit. Si elle manque, on interroge directement les services publics.
+export const infosBornes = () => json('data/infos.json', { duree: 60 });
+const rapides = () => json('data/rapides.json', { duree: 240, delai: 40000, lit: t => JSON.parse(t).map(decode) });
+export const etats = () => json('https://proxy.transport.data.gouv.fr/resource/consolidation-nationale-irve-dynamique', { duree: 4, delai: 30000, lit: lireEtats });
 export async function bornesAutour(pos, rayon, kw) {
+  const dy = rayon / 111, dx = dy / Math.cos(pos.lat * Math.PI / 180), c = [pos.lon, pos.lat], ok = b => b.kw >= kw || (kw < 22 && !b.kw);
+  try {
+    const { zones } = await infosBornes(), la = [], f = x => Math.floor(x * 2);
+    for (let i = f(pos.lat - dy); i <= f(pos.lat + dy); i++) for (let j = f(pos.lon - dx); j <= f(pos.lon + dx); j++) if (zones.includes(`${i}_${j}`)) la.push(`${i}_${j}`);
+    const l = (await Promise.all(la.map(z => json(`data/zones/${z}.json`, { duree: 240, lit: t => JSON.parse(t).map(decode) })))).flat();
+    if (horsFrance(pos)) {
+      l.push(...(await rapides()).filter(b => !l.some(x => x.lat === b.lat && x.lon === b.lon) && km(c, [b.lon, b.lat]) <= rayon));
+      if (kw < 50) l.push(...(await bornesOSM([[pos.lon, pos.lat]], rayon * 1000, kw).catch(() => [])).filter(b => !l.some(x => km([x.lon, x.lat], [b.lon, b.lat]) < 0.1)));
+    }
+    return l.filter(ok);
+  } catch { return bornesDirect(pos, rayon, kw); }
+}
+async function bornesDirect(pos, rayon, kw) {
   const [fr, osm] = await Promise.allSettled([
     odre(boite([pos.lon, pos.lat], rayon / 111, rayon / 111 / Math.cos(pos.lat * Math.PI / 180)), kw),
     horsFrance(pos) ? bornesOSM([[pos.lon, pos.lat]], rayon * 1000, kw) : [],
@@ -94,6 +111,9 @@ export async function bornesAutour(pos, rayon, kw) {
 const horsFrance = p => p.lat < 42.3 || p.lat > 51.1 || p.lon < -5.2 || p.lon > 8.3 || (p.lon < -1.75 && p.lat < 43.4);
 
 export async function bornesRoute(tr, hors) {
+  try { return { bornes: presDeRoute(await rapides(), tr), rates: 0 }; } catch { return bornesRouteDirect(tr, hors); }
+}
+async function bornesRouteDirect(tr, hors) {
   const pts = []; let x = -99;
   for (const s of tr) if (s.km >= x + 8) { pts.push(s.b); x = s.km; }
   const paquets = [];
@@ -119,7 +139,7 @@ export async function bornesOSM(pts, m, kw) {
   const e = await overpass(`[out:json][timeout:25];nwr[amenity=charging_station]${kw >= 50 ? '["socket:type2_combo"]["socket:type2_combo"!~"^(no|0)$"]' : ''}[access!=private]${autour(pts, m)};out center 400;`);
   return e.map(x => {
     const t = x.tags || {}, p = parseFloat(t['socket:type2_combo:output'] || t['charging_station:output'] || t.maxpower || 0);
-    return { lat: x.lat ?? x.center.lat, lon: x.lon ?? x.center.lon, kw: p > 1000 ? p / 1000 : p || (kw >= 50 ? 50 : 11), n: parseInt(t['socket:type2_combo'] || t.capacity) || 1, ccs: !!t['socket:type2_combo'], nom: t.name || t.operator || 'Station', reseau: t.brand || t.network || t.operator || '', adresse: '', tarif: t.charge, horaires: t.opening_hours, cb: t['payment:credit_cards'] === 'yes', maj: '' };
+    return { lat: x.lat ?? x.center.lat, lon: x.lon ?? x.center.lon, kw: p > 1000 ? p / 1000 : p || (kw >= 50 ? 50 : 11), n: parseInt(t['socket:type2_combo'] || t.capacity) || 1, ccs: !!t['socket:type2_combo'], nom: t.name || t.operator || 'Station', reseau: t.brand || t.network || t.operator || '', adresse: '', tarif: t.charge, horaires: t.opening_hours, pay: t['payment:credit_cards'] === 'yes' ? 1 : 0, src: 'osm', maj: '' };
   }).filter(b => b.kw >= kw);
 }
 export async function services({ lat, lon }) {

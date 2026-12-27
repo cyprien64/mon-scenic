@@ -35,8 +35,22 @@ def bornes():
         r.append({'nom_station': f'Aire {i}', 'nom_enseigne': '<b>IONITY</b>' if i == 0 else 'IONITY', 'adresse_station': 'A10', 'consolidated_longitude': BX[0] + (PA[0] - BX[0]) * f, 'consolidated_latitude': BX[1] + (PA[1] - BX[1]) * f, 'prise_type_combo_ccs': 'TRUE', 'p': 350000, 'n': 6, 'maj': '2026-11-01', 'paiement_cb': 'true'})
     r.append({**r[0], 'nom_station': 'Près', 'consolidated_latitude': 44.85, 'consolidated_longitude': -0.57})
     return {'results': r}
+def base():  # même forme que outils/bornes.py
+    r = []
+    for i in range(30):
+        f = (i + .5) / 30
+        r.append([BX[1] + (PA[1] - BX[1]) * f, BX[0] + (PA[0] - BX[0]) * f, [[350, 1, 6, [f'D{i}-{k}' for k in range(6)]], [22, 0, 1, [f'L{i}']]], f'Aire {i}', '<b>IONITY</b>' if i == 0 else 'IONITY', 'A10', '0,59 € / kWh' if i % 2 else '', '24/7', 1 if i % 3 else 8, 1, '2026-11-01', 'irve', None])
+    r.append([44.85, -0.57, [[22, 0, 2, ['V1', 'V2']]], 'Mairie', 'Ville', '<i>Place</i>', '0.4167€ par kwh de charge', '', 6, 1, '', 'irve', None])
+    r.append([44.841, -0.572, [[150, 1, 4]], 'Fermé', 'Tesla Supercharger', '', '', '', 4, 1, '', 'supercharge', 0])
+    r.append([44.845, -0.581, [[7, 0, 1]], 'Lente', 'Petite', '', '', '', 0, 1, '', 'osm', None])
+    return r
+ETATS = 'id_pdc_itinerance,etat_pdc,occupation_pdc,horodatage\n' + ''.join(f'D{i}-{k},{"hors_service" if i == 10 else "en_service"},{"libre" if k else "occupe"},2026-12-27 10:00:00+00:00\n' for i in range(30) for k in range(6)) + 'V1,en_service,occupe,2026-12-27 10:00:00+00:00\n'
 def service(route):
     u = urlsplit(route.request.url); h = u.hostname; q = parse_qs(u.query)
+    if h == '127.0.0.1' and '/data/' in u.path:
+        if 'data' in panne: return route.fulfill(status=404, body='')
+        return route.fulfill(status=200, json={'date': '2026-12-27T04:00Z', 'stations': 42000, 'rapides': 24000, 'zones': ['89_-2']} if 'infos' in u.path else base())
+    if h == 'proxy.transport.data.gouv.fr' and h not in panne: return route.fulfill(status=200, content_type='text/csv', body=ETATS, headers={'access-control-allow-origin': '*'})
     if h == '127.0.0.1': return route.continue_()
     if h in panne: return route.abort()
     z = None
@@ -67,7 +81,7 @@ with sync_playwright() as p:
         pg.on('pageerror', lambda e: err.append(str(e))); pg.on('console', lambda m: m.type == 'error' and err.append(m.text))
         def cap(n):
             assert pg.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'{n} déborde en {larg}'
-            if SORTIE: pg.wait_for_timeout(150); pg.screenshot(path=f'{SORTIE}/{larg}-{theme}-{n}.png', full_page=True)
+            if SORTIE: pg.wait_for_timeout(150); pg.screenshot(path=f"{SORTIE}/{larg}-{theme}-{n}.png", full_page=not pg.locator("dialog[open]").count())
         def aller(h): pg.goto(URL + '#/' + h); pg.wait_for_timeout(120)
         def ou(sel, t): pg.fill(sel, t); pg.click('.liste button')
         pg.goto(URL); cap('bienvenue')
@@ -81,11 +95,22 @@ with sync_playwright() as p:
         pg.select_option('[data-k="dc.kw"]', '50'); assert '1 h' in pg.inner_text('#rapide .grand') and 'NaN' not in pg.inner_text('main')
         aller('trajet'); ou('[data-lieu="trajet.de"]', 'Bordeaux'); ou('[data-lieu="trajet.a"]', 'Paris'); pg.click('.plein'); pg.wait_for_selector('.etapes, #route h2, #route .erreur')
         t = pg.inner_text('#route'); assert 'arrêt' in t and 'NaN' not in t and 'undefined' not in t and 'Non pris' not in t, t; cap('trajet')
-        assert pg.locator('.etapes b b').count() == 0
+        assert pg.locator('.etapes b b').count() == 0; assert '€' in pg.inner_text('.etapes li.stop') and 'libre' in t and 'Comment payer' in t, t
+        pg.click('[data-a="vers-voiture"] >> nth=0'); x = pg.inner_text('dialog'); assert 'même compte Google' in x; cap('vers-voiture'); assert 'google.com/maps/search/' in pg.locator('dialog a').first.get_attribute('href'); pg.click('[data-a=fermer]')
+        pg.click('[data-a=arret] >> nth=0'); assert 'Combo' in pg.inner_text('dialog'); pg.click('[data-a=fermer]')
+        pg.click('[data-choix="trajet.retour"][data-v=true]'); pg.select_option('[data-k="trajet.reste"]', '14'); pg.click('.plein'); pg.wait_for_selector('text=Retour, '); x = pg.inner_text('#route'); assert 'Aller-retour' in x and pg.locator('.etapes').count() == 2 and 'NaN' not in x and 'undefined' not in x, x; cap('aller-retour')
+        pg.click('text=Plus de réglages'); pg.check('[data-k="trajet.cb"]'); pg.click('.plein'); pg.wait_for_selector('text=La carte bancaire suffit pour tout le trajet'); pg.uncheck('[data-k="trajet.cb"]')
+        pg.click('[data-choix="trajet.retour"][data-v=false]'); pg.click('.plein'); pg.wait_for_selector('#route .etapes')
         pg.click('[data-a=services] >> nth=0'); pg.wait_for_selector('#feuille-corps .rang'); assert 'Chez <i>Léo</i>' in pg.inner_text('dialog'); pg.click('[data-a=fermer]')
-        panne.add('odre.opendatasoft.com'); aller('accueil'); aller('trajet'); pg.reload(); pg.click('.plein'); pg.wait_for_selector('text=Pas de solution sûre'); assert 'une partie des bornes' in pg.inner_text('#route')
+        panne.add('data'); aller('accueil'); aller('trajet'); pg.reload(); pg.click('.plein'); pg.wait_for_selector('.etapes'); panne.add('odre.opendatasoft.com'); aller('accueil'); aller('trajet'); pg.reload(); pg.click('.plein'); pg.wait_for_selector('text=Pas de solution sûre'); assert 'une partie des bornes' in pg.inner_text('#route')
         panne.add('router.project-osrm.org'); pg.reload(); pg.click('.plein'); pg.wait_for_selector('text=Calcul impossible'); panne.clear(); pg.reload()
-        aller('bornes'); pg.click('[data-a=borne-ville]'); pg.wait_for_selector('[data-a=station]'); cap('bornes'); pg.click('[data-a=station] >> nth=0'); assert '10 à 80' in pg.inner_text('dialog'); pg.click('[data-a=fermer]')
+        aller('bornes'); pg.click('[data-a=borne-ville]'); pg.wait_for_selector('[data-a=station]'); x = pg.inner_text('#stations'); assert '2 stations' in x and '0,50' not in x and 'Tesla' not in x and 'NaN' not in x and '1 occupé' in x, x; cap('bornes')
+        pg.click('[data-a=station] >> nth=0'); x = pg.inner_text('dialog'); assert 'de 20 à 80' in x and 'QR code' in x and '0,50 €' in x and '<i>Place' in x, x; cap('station'); pg.click('[data-a=aimer]'); pg.click('[data-a=fermer]')
+        pg.check('[data-k="bornes.libre"]'); pg.wait_for_selector('text=1 station'); pg.uncheck('[data-k="bornes.libre"]'); pg.click('[data-choix="bornes.kw"][data-v="3"]'); pg.wait_for_selector('text=3 stations')
+        aller('accueil'); aller('bornes'); pg.click('[data-a=favori]'); assert 'Type 2 22' in pg.inner_text('dialog').replace('\u202f', ' '); pg.click('[data-a=fermer]')
+        aller('voiture'); pg.wait_for_selector('.scene canvas, .scene .erreur', timeout=20000); pg.wait_for_timeout(700); assert pg.locator('.scene canvas').count() == 1 and pg.locator('.point').count() == 8; cap('voiture')
+        pg.click('#point [data-v=trappe]'); assert 'Type 2' in pg.inner_text('#point'); pg.wait_for_timeout(900); cap('voiture-trappe'); pg.click('.boutons [data-v=dessus]'); pg.wait_for_timeout(900); cap('voiture-dessus'); pg.fill('[data-k="garage.w"]', '1.8'); assert 'ne rentre pas' in pg.inner_text('#garage')
+        pg.goto(URL + '?soc=63#/accueil'); assert pg.inner_text('output') == '63 %' and 'soc=' not in pg.url
         for h in ['plus', 'guide', 'livraison', 'couts', 'abos', 'v2l', 'reglages'] + ['guide/' + x for x in pg.evaluate("import('./js/contenu.js').then(m => m.GUIDE.map(g => g.id))")]:
             aller(h); x = pg.inner_text('main'); assert not any(w in x for w in ('NaN', 'undefined', '{')), h; cap(h.replace('/', '-'))
         aller('guide'); pg.fill('#cherche', 'cable'); assert 'Ça ne marche pas' in pg.inner_text('#sujets')

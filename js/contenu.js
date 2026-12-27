@@ -104,3 +104,33 @@ export const LIENS = [
   { nom: 'Communauté E-Tech', d: 'Forum des propriétaires', u: 'https://communaute-etech.renault.fr' },
   { nom: 'Rappels officiels', d: 'RappelConso', u: 'https://rappel.conso.gouv.fr' },
 ];
+
+// Points numérotés de la maquette 3D (même ordre que POINTS dans voiture3d.js)
+export const VOITURE = {
+  trappe: ['Trappe de charge', 'Sur l’aile avant droite. En haut la prise Type 2 (maison et bornes jusqu’à 22 kW), en bas les deux gros contacts du Combo (bornes rapides). Sur une place, avance ou recule selon le côté de la borne : le câble doit arriver à l’avant droit.'],
+  avant: ['Caméra avant', 'Une des quatre caméras de ton option 360°. Elle est basse et prend la boue : essuie-la avec un chiffon doux. Le radar et les capteurs de stationnement sont aussi dans le bouclier.'],
+  retros: ['Caméras des rétroviseurs', 'Une sous chaque rétroviseur. Elles montrent les trottoirs et les lignes, et complètent la vue de dessus. Rétroviseurs rabattus, la vue sur les côtés est fausse.'],
+  arriere: ['Caméra arrière', 'Au-dessus de la plaque. Avec les trois autres, elle forme la vue de dessus. L’image colle quatre photos : un poteau fin ou un objet bas peut disparaître aux jonctions. Garde un œil dehors.'],
+  feux: ['Phares LED adaptatifs', 'Ils restent en pleins phares et masquent seulement les voitures d’en face. La signature lumineuse fait aussi office de feux de jour.'],
+  coffre: ['Hayon électrique', '545 litres sans rabattre les sièges. Range le câble Type 2 dans le bac sous le plancher : tu en auras besoin sur la plupart des bornes jusqu’à 22 kW.'],
+  roues: ['Jantes de 19 pouces', 'Le dessin de la jante change selon l’année : la maquette en montre un proche du tien. Attention aux trottoirs, l’alu dépasse un peu du pneu.'],
+  pneus: ['Pneus', 'Voiture lourde et couple immédiat : contrôle la pression à froid chaque mois. Elle est écrite sur l’étiquette de la portière. 0,5 bar en moins coûte plusieurs kilomètres d’autonomie.'],
+};
+export const TECHNO = [
+  ['Recharge et énergie', ['Pompe à chaleur : chauffe en consommant moins', 'Recharge lente jusqu’à 11 kW (7,4 kW sur les premières)', 'Recharge rapide par prise Combo', 'Palettes de récupération et mode One Pedal']],
+  ['Conduite', ['Régulateur adaptatif et maintien dans la voie', 'Alerte d’angle mort', 'Capteurs de stationnement avant, arrière et côtés', 'Caméra 360°, ton option']],
+  ['À bord', ['Écran 12 pouces openR link avec Google intégré', 'CarPlay et Android Auto sans fil', 'Volant et sièges avant chauffants', 'Chargeur de téléphone sans fil', 'Climatisation à deux zones']],
+  ['Pratique', ['Hayon électrique', 'Accès et démarrage sans clé', 'Rétroviseurs rabattables', 'Vitres arrière surteintées']],
+];
+export const APPLIS = [
+  { nom: 'My Renault', d: 'Niveau de batterie, charge et chauffage à distance', u: 'https://myr.renault.fr' },
+  { nom: 'Chargemap', d: 'Badge multi-réseaux, avis et photos', u: 'https://chargemap.com/fr-fr/map' },
+  { nom: 'Electra', d: 'Réserver une borne rapide', u: 'https://www.go-electra.com/fr/' },
+  { nom: 'Ionity', d: 'Autoroutes en Europe', u: 'https://www.ionity.eu/fr' },
+  { nom: 'Tesla', d: 'Superchargeurs ouverts aux autres marques', u: 'https://www.tesla.com/fr_fr/findus' },
+  { nom: 'Fastned', d: 'Stations rapides', u: 'https://www.fastnedcharging.com/fr' },
+  { nom: 'Izivia', d: 'Réseau EDF', u: 'https://izivia.com' },
+  { nom: 'Freshmile', d: 'Bornes de ville et de village', u: 'https://www.freshmile.com' },
+  { nom: 'Power Dot', d: 'Parkings de magasins', u: 'https://www.powerdot.eu/fr' },
+  { nom: 'Plugshare', d: 'Avis de conducteurs, monde entier', u: 'https://www.plugshare.com' },
+];

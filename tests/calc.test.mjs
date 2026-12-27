@@ -88,3 +88,26 @@ test('carnet', () => {
   assert.equal(c.bilan([{ date: '2027-01-01', kwh: 9, euros: 1, odo: 1000 }, { date: '2027-01-02', kwh: 10, euros: 1 }, { date: '2027-01-03', kwh: 10, euros: 1, odo: 1100 }], { essenceL: 7, essencePrix: 2 }).conso, 20);
   assert.equal(c.calage([]), 1);
 });
+
+test('prix lu dans le texte des opérateurs', () => {
+  const p = t => { const x = c.prixTarif(t); return x && +x.kwh.toFixed(3); };
+  assert.equal(p('0,29€ / kWh'), 0.29); assert.equal(p('HPC 49cts/Kwh '), 0.49); assert.equal(p('0,54 € TTC / kWh'), 0.54); assert.equal(p('0.39€ par kwh de charge'), 0.39);
+  assert.equal(p('par défaut : 0.4167€ par kwh de charge'), 0.5); assert.equal(p('0.30916667€ par kwh de charge'), 0.371); assert.equal(p('0,204 € TTC/kWh (0,17 € HT)'), 0.204); assert.equal(p('0.4916'), 0.59); assert.equal(p('0.49 EUR/1 kWh'), 0.49); assert.equal(p('0.40 GBP/kWh'), null); assert.equal(p('0,54 \x80 TTC / kWh'), 0.54);
+  for (const t of ['', null, 'PAYANT', 'Inconnu', '-', 'https://www.e-vadea.fr/fr/tarifs', 'true', 'Au kWh', 'Tarif au 01-01-2025']) assert.equal(p(t), null, t);
+  assert.equal(p('Gratuit'), 0);
+  const o = c.prixTarif('par défaut : 0.4667€ par kwh de charge, par défaut : 6.6667€ par heure de charge, 6.6667€ par heure d\'occupation hors charge'); assert.ok(Math.abs(o.heure - 8) < 0.01 && Math.abs(o.kwh - 0.56) < 0.001);
+  assert.equal(c.prixTarif('Bornes rapides: 2€ + 0.59€ / kWh').fixe, 2);
+});
+const st = c.decode([44, 0, [[150, 1, 2, ['A', 'B']], [22, 0, 1, ['C']]], 'x', 'Test', '', '0,50 € / kWh', '24/7', 1, 1, '', 'irve', null]);
+test('borne, état en direct et paiement', () => {
+  assert.equal(st.kw, 150); assert.equal(st.n, 2); assert.ok(st.ccs);
+  const e = c.lireEtats('id,etat,occ,date,x\nA,en_service,libre,2026-12-27 10:00,,\nB,hors_service,inconnu,2026-12-27 09:00,,\nC,en_service,occupe,2026-12-27 11:00,,\n');
+  assert.deepEqual(c.enDirect(st, e), { libres: 1, occupes: 0, pannes: 1, connus: 2, total: 2, date: '2026-12-27 10:00' }); assert.equal(c.enDirect({ ...st, prises: [] }, e), null);
+  assert.equal(c.paiement(st).cb, 'oui'); assert.equal(c.paiement({ pay: 38 }).cb, 'probable'); assert.equal(c.paiement({ pay: 6 }).cb, 'non'); assert.equal(c.paiement({ pay: 0 }).cb, 'inconnu');
+});
+test('coût et durée d’une charge publique', () => {
+  const v = c.voiture({ version: 'v25' }), r = [{ nom: 'Autre borne rapide', prix: 0.59 }];
+  const dc = c.charge(st, v, 20, 80, r); assert.ok(dc.sur && Math.abs(dc.euros - 0.6 * 87 / 0.95 * 0.5) < 0.01 && dc.minutes > 20 && dc.minutes < 45);
+  const ac = c.charge({ ...st, ccs: false, kw: 22, tarif: '' }, v, 20, 80, r); assert.equal(ac.kw, 11); assert.ok(!ac.sur && ac.minutes > 300 && ac.minutes < 340);
+  assert.equal(c.charge(st, v, 80, 20, r).minutes, 0);
+});

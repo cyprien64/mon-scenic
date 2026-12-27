@@ -66,3 +66,8 @@ dialog{border:0;border-radius:26px;background:var(--fond);color:var(--txt);width
 @media(prefers-reduced-motion:reduce){.tourne{animation-duration:4s}}
 @media(max-width:360px){.ciel .geant{font-size:76px}.deux{grid-template-columns:1fr}}
 @media(prefers-color-scheme:dark){.ciel:not(.soir){background:linear-gradient(#0b1424,#1c3560 75%,#2a4a7d)}}
+
+/* maquette 3D */
+.scene{position:relative;height:min(62vw,420px);min-height:300px;border-radius:22px;overflow:hidden;background:linear-gradient(#c9dff2,#f2f7fc 62%,#cfdbe8);margin-bottom:12px;display:grid;place-items:center}.scene.nuit{background:linear-gradient(#22385e,#4a6796 58%,#2a4166)}.scene canvas{position:absolute;inset:0;cursor:grab}
+.point{position:absolute;left:0;top:0;width:44px;height:44px;min-height:0;padding:0;background:none;color:#fff;font-size:13px;transition:opacity .2s}.point:before{content:"";position:absolute;inset:11px;border-radius:50%;background:#1560b7;border:2px solid #fff;z-index:-1;box-shadow:0 2px 8px #0006}.point[aria-pressed=true]:before{background:#1d8045}
+.trois{display:grid;grid-template-columns:repeat(3,1fr);gap:0 10px}.boutons [aria-pressed=true]{background:var(--bleu);color:var(--surbleu)}.bouton[hidden]{display:none}.deux[hidden]{display:none}.tuiles .tuile{min-width:0}

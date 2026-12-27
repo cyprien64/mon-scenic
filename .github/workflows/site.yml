@@ -1,0 +1,26 @@
+# Publie le site, avec une base de bornes refaite chaque nuit. Rien n'est enregistré dans le dépôt.
+name: Site
+on:
+  push: { branches: [main] }
+  schedule: [{ cron: '17 3 * * *' }]
+  workflow_dispatch:
+permissions: { contents: read, pages: write, id-token: write, actions: write }
+concurrency: { group: site, cancel-in-progress: false }
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: { name: github-pages, url: '${{ steps.p.outputs.page_url }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --test tests/
+      - name: Rassembler les bornes
+        run: python3 outils/bornes.py "$PWD/data"
+      - name: Préparer le site
+        run: mkdir ../site && cp -R index.html sw.js manifest.webmanifest .nojekyll css js lib icons data ../site/ && mkdir ../site/3d && cp 3d/voiture.glb 3d/voiture.usdz ../site/3d/ && mv ../site _site
+      - uses: actions/upload-pages-artifact@v3
+      - id: p
+        uses: actions/deploy-pages@v4
+      # GitHub coupe les tâches de nuit après 60 jours sans activité : on la réactive à chaque passage.
+      - run: gh workflow enable site.yml -R "$GITHUB_REPOSITORY" || true
+        env: { GH_TOKEN: '${{ github.token }}' }

@@ -238,11 +238,78 @@ export function nettoieBornes(lignes) {
     if (!lat || !lon || kw < 1 || kw > 600) continue;
     const cle = `${lat.toFixed(3)},${lon.toFixed(3)},${(l.nom_enseigne || '').toLowerCase()}`;
     const x = m.get(cle);
-    if (x) { x.n += l.n; x.kw = Math.max(x.kw, kw); x.ccs ||= vrai(l.prise_type_combo_ccs); x.cb ||= vrai(l.paiement_cb); x.tarif ||= l.tarification; if (l.maj > x.maj) x.maj = l.maj; }
-    else m.set(cle, { lat, lon, kw, n: l.n || 1, ccs: vrai(l.prise_type_combo_ccs), nom: l.nom_station || 'Station', reseau: l.nom_enseigne || l.nom_operateur || '', adresse: l.adresse_station || '', tarif: l.tarification, horaires: l.horaires, cb: vrai(l.paiement_cb), acces: l.condition_acces, maj: l.maj || '' });
+    if (x) { x.n += l.n; x.kw = Math.max(x.kw, kw); x.ccs ||= vrai(l.prise_type_combo_ccs); x.pay |= vrai(l.paiement_cb) ? 1 : 0; x.tarif ||= l.tarification; if (l.maj > x.maj) x.maj = l.maj; }
+    else m.set(cle, { lat, lon, kw, n: l.n || 1, ccs: vrai(l.prise_type_combo_ccs), nom: l.nom_station || 'Station', reseau: l.nom_enseigne || l.nom_operateur || '', adresse: l.adresse_station || '', tarif: l.tarification, horaires: l.horaires, pay: vrai(l.paiement_cb) ? 1 : 0, acces: l.condition_acces, maj: l.maj || '' });
   }
   return [...m.values()];
 }
+// Fichiers préparés par outils/bornes.py (même ordre que court()). prises : [kW, CCS, nombre, identifiants]
+export function decode([lat, lon, prises, nom, reseau, adresse, tarif, horaires, pay, acces, maj, src, ouvert]) {
+  const dc = prises.filter(p => p[1]), ici = dc.length ? dc : prises;
+  return { lat, lon, prises, kw: Math.max(...ici.map(p => p[0])), n: ici.reduce((s, p) => s + p[2], 0), ccs: !!dc.length, nom: nom || 'Station', reseau, adresse, tarif, horaires, pay, acces, maj, src, ouvert };
+}
+// État en direct des points qui servent au Scenic (Combo s'il y en a, sinon Type 2). etats : Map identifiant -> [état, occupation, date]
+export function enDirect(b, etats) {
+  const ids = (b.prises || []).filter(p => !!p[1] === b.ccs).flatMap(p => p[3] || []), r = { libres: 0, occupes: 0, pannes: 0, connus: 0, total: b.n, date: '' };
+  for (const id of ids) {
+    const e = etats.get(id); if (!e) continue;
+    if (e[0] === 'hors_service') r.pannes++; else if (e[1] === 'libre') r.libres++; else if (e[1] === 'occupe' || e[1] === 'reserve') r.occupes++; else continue;
+    r.connus++; if (e[2] > r.date) r.date = e[2];
+  }
+  return r.connus ? r : null;
+}
+export function lireEtats(csv) {
+  const m = new Map(), l = csv.split('\n');
+  for (let i = 1; i < l.length; i++) { const c = l[i].split(',', 4); if (c.length === 4) m.set(c[0], [c[1], c[2], c[3]]); }
+  return m;
+}
+// Prix lisible dans le texte libre des opérateurs : { kwh, fixe, heure } ou null.
+export function prixTarif(texte) {
+  const t = String(texte || '').toLowerCase().replace(/\x80| ?eur\b/g, '€').replace(/\/ ?1 ?kwh/g, '/kwh').replace(/(\d),(\d)/g, '$1.$2');
+  if (/^gratuit/.test(t)) return { kwh: 0, fixe: 0, heure: 0 };
+  const lit = r => [...t.matchAll(r)].map(m => +m[1]);
+  let kwh = [...lit(/(\d+(?:\.\d+)?) ?(?:€|e\b|euros?)? ?(?:ttc|ht)? ?(?:\/|par|du) ?kwh/g), ...lit(/(\d+(?:\.\d+)?) ?cts? ?\/ ?kwh/g).map(x => x > 1.5 ? x / 100 : x)];
+  if (!kwh.length && /^0\.\d+$/.test(t.trim())) kwh = [+t];
+  kwh = kwh.filter(x => x >= 0.05 && x <= 1.5);
+  if (!kwh.length) return null;
+  // Beaucoup d'opérateurs publient sans la TVA : 0,3333 € devient 0,40 € et 0,4167 € devient 0,50 €.
+  const p = Math.max(...kwh), net = (x, k) => Math.abs(x * k - Math.round(x * k)) < 0.06;
+  const ht = /\bht\b/.test(t) && !/ttc/.test(t) || !net(p, 100) && (net(p * 1.2, 100) || net(p * 1.2, 1000));
+  const k = ht ? 1.2 : 1, max = r => Math.max(0, ...lit(r)) * k;
+  return { kwh: p * k, fixe: max(/prix de départ (\d+(?:\.\d+)?) ?€/g) || max(/^[^\d]*(\d+(?:\.\d+)?) ?€ ?\+/g), heure: max(/(\d+(?:\.\d+)?) ?€? par heure de charge/g) };
+}
+// Ce que donne une borne pour cette voiture, de a à b % : { kw, minutes, kwh, euros, sur }
+export function charge(b, car, de, a, reseaux, froid = 1) {
+  const kw = b.ccs ? Math.min(150, b.kw) : Math.min(car.ac, b.kw || car.ac), pris = Math.max(0, a - de) / 100 * car.cap;
+  const kwh = pris / (b.ccs ? REND_DC : REND_AC), minutes = a <= de ? 0 : b.ccs ? minutesDC(car, de, a, kw, froid) : kwh / kw * 60;
+  const t = b.pay & 16 && !b.tarif ? { kwh: 0, fixe: 0, heure: 0 } : prixTarif(b.tarif);
+  const p = t || { kwh: prixReseau(b, reseaux), fixe: 0, heure: 0 };
+  return { kw, minutes, kwh, euros: p.kwh * kwh + p.fixe + p.heure * minutes / 60, prix: p.kwh, sur: !!t };
+}
+export const PRIX_AC = 0.45; // prix courant supposé d'une borne lente dont le tarif n'est pas publié
+export function prixReseau(b, reseaux) {
+  if (!b.ccs) return PRIX_AC;
+  const e = `${b.reseau} ${b.nom}`.toLowerCase(), r = reseaux.find(r => r.nom.trim() && e.includes(r.nom.trim().toLowerCase().split(' ')[0]));
+  return (r || reseaux.find(r => r.nom === 'Autre borne rapide'))?.prix ?? 0.59;
+}
+// Comment payer. cb : 'oui', 'probable', 'non', 'inconnu'
+export function paiement(b) {
+  const p = b.pay || 0;
+  if (p & 16 && !(p & 1)) return { cb: 'oui', court: 'Gratuit', texte: 'Déclarée gratuite. Un badge ou une appli peut quand même être demandé pour démarrer.' };
+  if (p & 1) return { cb: 'oui', court: 'Carte bancaire acceptée', texte: 'Tu peux payer par carte bancaire, sans badge ni abonnement.' };
+  if (/tesla/i.test(`${b.reseau} ${b.nom}`)) return { cb: 'non', court: 'Appli Tesla', texte: 'On paie dans l’appli Tesla, avec ta carte bancaire enregistrée dedans. Pas d’abonnement obligatoire. Crée ton compte avant de partir.' };
+  if (p & 32) return { cb: 'probable', court: 'Carte bancaire probable', texte: 'Borne rapide récente : l’Europe y impose le paiement par carte bancaire. L’opérateur ne l’a pas confirmé dans sa fiche, garde un badge avec toi.' };
+  if (p & 4) return { cb: 'non', court: 'QR code ou appli', texte: 'Pas d’abonnement obligatoire : scanne le QR code de la borne, ou utilise l’appli, et paie avec ta carte bancaire en ligne. Un badge multi-réseaux marche souvent aussi.' };
+  if (p & 8) return { cb: 'non', court: 'Badge ou appli', texte: 'Il faut un badge de recharge (Chargemap, Mobilize Charge Pass, celui du réseau…) ou l’appli de l’opérateur.' };
+  return { cb: 'inconnu', court: 'Paiement non indiqué', texte: 'L’opérateur ne dit pas comment payer. Garde un badge multi-réseaux avec toi.' };
+}
+// Garde les bornes proches de la route (cases d'environ 5 km), avant le calcul exact.
+export function presDeRoute(bornes, tr) {
+  const c = new Set(), k = (lon, lat) => Math.round(lat * 20) * 10000 + Math.round(lon * 14);
+  for (const s of tr) for (const i of [-.05, 0, .05]) for (const j of [-.0715, 0, .0715]) c.add(k(s.b[0] + j, s.b[1] + i));
+  return bornes.filter(b => c.has(k(b.lon, b.lat)));
+}
+
 // Place les bornes le long du trajet, garde les 5 meilleures par tranche de 12 km.
 export function surTrajet(bornes, tr, maxEcart = 2.5) {
   const cases = {};
