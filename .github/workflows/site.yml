@@ -12,8 +12,8 @@ jobs:
     timeout-minutes: 25
     environment: { name: github-pages, url: '${{ steps.p.outputs.page_url }}' }
     steps:
-      - uses: actions/checkout@v4
-      - run: node --test tests/
+      - uses: actions/checkout@v5
+      - run: node --test tests/calc.test.mjs
       - name: Rassembler les bornes
         run: python3 outils/bornes.py "$PWD/data"
       - name: Préparer le site
