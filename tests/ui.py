@@ -12,7 +12,7 @@ srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(H, dir
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 URL = f'http://127.0.0.1:{srv.server_port}/'
 BX, PA = (-0.58, 44.84), (2.35, 48.86)
-panne = set(); inconnues = []; liaison = {}
+panne = set(); inconnues = []
 
 def osrm(chemin):
     pts = [tuple(map(float, p.split(','))) for p in chemin.split('/')[-1].split(';')]
@@ -52,7 +52,6 @@ def service(route):
         return route.fulfill(status=200, json={'date': '2026-12-27T04:00Z', 'stations': 42000, 'rapides': 24000, 'zones': ['89_-2']} if 'infos' in u.path else base())
     if h == 'proxy.transport.data.gouv.fr' and h not in panne: return route.fulfill(status=200, content_type='text/csv', body=ETATS, headers={'access-control-allow-origin': '*'})
     if h == '127.0.0.1': return route.continue_()
-    if h == 'raw.githubusercontent.com': return route.fulfill(status=200 if liaison else 404, json=liaison or {}, headers={'access-control-allow-origin': '*'})
     if h in panne: return route.abort()
     z = None
     if h == 'photon.komoot.io':
@@ -129,14 +128,6 @@ with sync_playwright() as p:
         aller('voiture'); pg.wait_for_selector('.scene canvas, .scene .erreur', timeout=20000); pg.wait_for_timeout(700); assert pg.locator('.scene canvas').count() == 1 and pg.locator('.point').count() == 8; cap('voiture')
         pg.click('#point [data-v=trappe]'); assert 'Type 2' in pg.inner_text('#point'); pg.click('.boutons [data-v=dessus]'); pg.wait_for_timeout(500); pg.fill('[data-k="garage.w"]', '1.8'); assert 'ne rentre pas' in pg.inner_text('#garage')
         pg.goto(URL + '?soc=63&km=12345#/accueil'); assert pg.inner_text('output') == '63' and 'soc=' not in pg.url and '12' in pg.inner_text('#tuiles') and 'Synchronisée' in pg.inner_text('#psoc')
-        # Liaison avec la voiture : clé, relevé absent, relevé chiffré, mauvaise clé, déconnexion
-        aller('connexion'); cap('connexion'); pg.click('[data-a=creer-cle]'); pg.click('[data-a=lire-voiture]'); pg.wait_for_selector('text=Aucun relevé'); cle = pg.evaluate("localStorage['mon-scenic-cle']")
-        crypte = "([c, s]) => import('./js/liaison.js').then(m => { const d = new Date().toISOString(), x = v => ({ v, date: d }); return m.chiffrer({ date: d, simule: s, r: { soc: x(71), km: x(12400), aut: x(388), charge: x(true), fin: x(90) } }, c); })"
-        liaison.update(pg.evaluate(crypte, [cle, True])); pg.click('[data-a=lire-voiture]'); pg.wait_for_selector('text=voiture simulée'); aller('dashboard'); assert pg.inner_text('output') == '63'
-        liaison.update(pg.evaluate(crypte, [cle, False])); aller('connexion'); pg.click('[data-a=lire-voiture]'); pg.wait_for_selector('text=71 %'); cap('connexion-ok')
-        aller('dashboard'); x = pg.inner_text('main'); assert pg.inner_text('output') == '71' and 'affiche 388 km' in x and 'En charge, fin vers' in x and 'Ma voiture' in pg.inner_text('#psoc'), x; cap('dashboard-relie')
-        liaison.update(pg.evaluate(crypte, ['A' * 43, False])); aller('connexion'); pg.click('[data-a=lire-voiture]'); pg.wait_for_selector('text=pas la même'); assert '71' in pg.inner_text('#liaison')
-        pg.once('dialog', lambda d: d.accept()); pg.click('[data-a=oublier-cle]'); assert pg.locator('[data-a=creer-cle]').count() == 1; liaison.clear()
         for h in ['plus', 'guide', 'livraison', 'couts', 'abos', 'v2l', 'parametres', 'vehicule', 'vehicule/pneus'] + ['guide/' + x for x in pg.evaluate("import('./js/contenu.js').then(m => m.GUIDE.map(g => g.id))")]:
             aller(h); x = pg.inner_text('main'); assert not any(w in x for w in ('NaN', 'undefined', '{')), h; cap(h.replace('/', '-'))
         aller('guide'); pg.fill('#cherche', 'cable'); assert 'Ça ne marche pas' in pg.inner_text('#sujets')

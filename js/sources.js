@@ -6,8 +6,7 @@ export const SOURCES = [
   { id: 'manuel', nom: 'Saisie manuelle', type: 'm', icone: 'pencil', etat: 'Active', d: 'Toujours disponible, même hors connexion.' },
   { id: 'raccourci', nom: 'Raccourci iPhone', type: 's', icone: 'smartphone', etat: 'Prête', d: 'Un raccourci Siri envoie la batterie et le kilométrage.',
     lire({ recherche = '' }) { const q = new URLSearchParams(recherche); return ['soc', 'km'].filter(k => /^\d{1,7}$/.test(q.get(k) || '')).map(cle => ({ cle, v: +q.get(cle) })); } },
-  { id: 'voiture', nom: 'Ma voiture', type: 's', icone: 'car', etat: 'À relier', d: 'Batterie et kilométrage lus par Smartcar, avec ton autorisation.',
-    lire({ voiture }) { return ['soc', 'km'].filter(k => voiture?.r?.[k]).map(cle => ({ cle, ...voiture.r[cle] })); } },
+  { id: 'renault', nom: 'My Renault', type: 's', icone: 'car', etat: 'Non disponible', d: 'Pas d’accès direct et fiable à ta voiture pour un site personnel. La place est prête s’il en ouvre un.' },
 ];
 // Garde le relevé le plus récent. Renvoie les relevés inchangés si la valeur est impossible ou plus ancienne.
 export function appliquer(releves, { cle, v, date = new Date().toISOString(), type, source }) {

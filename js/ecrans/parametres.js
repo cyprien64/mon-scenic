@@ -1,7 +1,6 @@
 import { $, C, E, S, T, actions, avis, champ, choix, coche, curseur, dateFr, esc, garder, ico, ilYA, lien, lieu, liste, n, nav, prov, remplacer, retour, telecharger, titre, A, ouvrir } from '../noyau.js';
 import { SOURCES } from '../sources.js';
 import { formVoiture } from './vehicule.js';
-import { cleVoiture } from './connexion.js';
 
 export const formTarif = () => `${liste('tarif.contrat', 'Mon contrat', { base: 'Prix unique', hphc: 'Heures pleines et creuses', tempo: 'EDF Tempo' })}<div id="tarif"></div>`;
 export function champsTarif() {
@@ -21,7 +20,7 @@ E.parametres = {
 <h3>De l’iPhone au Mac</h3><p>Touche Sauvegarder, choisis « Enregistrer dans Fichiers » puis iCloud Drive. Sur l’autre appareil, touche Ouvrir une copie, puis Réunir : rien n’est perdu ni compté deux fois.</p>
 <h3>Tableur</h3><div class="boutons"><button data-a="csv" data-q="charges">Recharges</button><button data-a="csv" data-q="trajets">Trajets</button><button data-a="csv" data-q="entretien">Entretien</button></div>
 <h3>Copies automatiques</h3><div id="copies"></div><div class="boutons"><button class="danger" data-a="tout-effacer">${ico('trash-2')}Tout effacer</button></div></div>
-<div class="bloc"><h2>Synchronisation</h2>${SOURCES.map(s => `<div class="ligne">${ico(s.icone)}<div><b>${s.nom}</b><span class="petit">${s.d}</span></div><span class="petit">${s.id === 'voiture' && cleVoiture() ? 'Reliée' : s.etat}</span></div>`).join('')}<div class="boutons"><a class="bouton" href="#/connexion">Connecter ma voiture</a></div>
+<div class="bloc"><h2>Synchronisation</h2>${SOURCES.map(s => `<div class="ligne">${ico(s.icone)}<div><b>${s.nom}</b><span class="petit">${s.d}</span></div><span class="petit">${s.etat}</span></div>`).join('')}
 <h3>Raccourci iPhone</h3><p>Dans l’appli Raccourcis : « Demander une entrée » (un nombre), puis « Ouvrir les URL » avec cette adresse suivie du nombre.</p><div class="boutons"><button data-a="copier" data-t="${esc(location.origin + location.pathname)}?soc=">Copier l’adresse</button></div><p class="petit">Pour le kilométrage aussi, ajoute &km= et un second nombre.</p>
 <h3>Sur l’écran d’accueil</h3><p>Sur iPhone : bouton Partager, puis « Sur l’écran d’accueil ». Le site s’ouvre comme une appli et garde mieux tes données.</p></div></div>`,
   maj() { if (!$('#tarif')?.children.length) champsTarif(); dispatchEvent(new Event('theme')); },

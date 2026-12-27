@@ -2,7 +2,6 @@ import { $, A, C, D, E, J, S, T, bandeau, cal, car, chargerDirect, conso, curseu
 import { LISTES } from '../contenu.js';
 import { periode, resume, echeances } from '../stats.js';
 import { lignes } from './saisie.js';
-import { phraseVoiture } from './connexion.js';
 
 E.dashboard = {
   html: () => `${titre('Vue d’ensemble', `${esc(S.vehicule.nom)}, ${n(car().cap)} kWh`, `<button class="doux" data-a="ville">${ico('map-pin')}${S.ville ? esc(S.ville.nom.split(',')[0]) : 'Choisir ma ville'}</button>`)}${bandeau()}
@@ -18,7 +17,7 @@ E.dashboard = {
     const t = tempIci(), v = car(), a = x => C.autonomie(v.cap, S.soc, C.conso(C.ALLURES[x], { temp: t, calage: cal() }));
     $('#km').textContent = n(a('route')); $('#psoc').innerHTML = provReleve('soc');
     $('#pile').className = `pile ${S.soc <= 15 ? 'bas' : ''}`; $('#pile i').style.width = S.soc + '%';
-    $('#resume').textContent = `${n(a('route'))} km sur route, ${n(a('ville'))} en ville, ${n(a('auto'))} à 130 km/h, par ${n(t)} °C${D.meteo ? '' : ' (température supposée)'}. ${phraseVoiture()}`;
+    $('#resume').textContent = `${n(a('route'))} km sur route, ${n(a('ville'))} en ville, ${n(a('auto'))} à 130 km/h, par ${n(t)} °C${D.meteo ? '' : ' (température supposée)'}.`;
     const j = J(), r = resume(j, periode({ p: '12m' }), S), km = j.releves.km;
     $('#tuiles').innerHTML = tuile('gauge', 'Kilométrage', km ? `${n(km.v)} km` : '–', km ? nav.demo ? prov('e', 'exemple') : provReleve('km') : '<button class="lien" data-a="noter-km">Renseigner</button>')
       + tuile('zap', 'Consommation', r.conso ? conso(r.conso).replace(/ (?=k)/, ' <small>') + '</small>' : '–', r.conso ? prov('c', `tes ${r.consoSource}`) : 'Note un trajet')
