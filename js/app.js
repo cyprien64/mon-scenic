@@ -212,6 +212,8 @@ E.trajet = {
   apres() { if (R) dessinerTrajet(); },
 };
 
+// Tous les Superchargeurs n'acceptent pas les autres marques et les données ne le disent pas : on les évite un peu et on prévient.
+const tesla = b => /tesla/i.test(`${b.reseau} ${b.nom}`);
 async function calculer() {
   const o = S.trajet, z = $('#route'), id = ++calcul;
   if (!o.de || !o.a) return avis('Choisis un départ et une arrivée dans la liste.');
@@ -244,7 +246,7 @@ async function calculer() {
       if (b.rates) manque.push('une partie des bornes');
       dispo = C.surTrajet(b.bornes, tr);
       dit('Mesure des détours');
-      try { dispo = (await A.detours(dispo, tr)).filter(x => x.detour < 7).map(x => ({ ...x, ecart: x.detour / 2 })); } catch { manque.push('détours vers les bornes'); }
+      try { dispo = (await A.detours(dispo, tr)).filter(x => x.detour < 7).map(x => ({ ...x, ecart: x.detour / 2 + (tesla(x) ? 3 : 0) })); } catch { manque.push('détours vers les bornes'); }
       if (fini()) return;
       const exclus = new Set(); let ok = false;
       for (let essai = 0; essai < 7 && !ok; essai++) { // on vérifie chaque plan avec les vrais détours
@@ -285,7 +287,7 @@ function dessinerTrajet() {
   const tAu = x => prof.find(s => s.km >= x - 1e-6)?.t ?? fin.t;
   p.arrets.forEach((a, i) => {
     t += (tAu(a.km) - avant) * C.MIN; avant = tAu(a.km);
-    ligne('stop', heure(new Date(t)), esc(a.reseau || a.nom), `<span class="petit">${esc(a.adresse || a.nom)}<br>${n(a.kw)} kW, ${a.n} point${a.n > 1 ? 's' : ''} de charge, au km ${n(a.km)}</span><br>Arrivée à <b>${n(a.arrivee)} %</b>, charge de <b>${duree(a.minutes)}</b> jusqu’à <b>${n(a.depart)} %</b><div class="boutons"><a class="bouton" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${ll(a)}">Y aller</a><button data-a="services" data-lat="${a.lat}" data-lon="${a.lon}">Autour</button></div>`);
+    ligne('stop', heure(new Date(t)), esc(a.reseau || a.nom), `<span class="petit">${esc(a.adresse || a.nom)}<br>${n(a.kw)} kW, ${a.n} point${a.n > 1 ? 's' : ''} de charge, au km ${n(a.km)}</span><br>Arrivée à <b>${n(a.arrivee)} %</b>, charge de <b>${duree(a.minutes)}</b> jusqu’à <b>${n(a.depart)} %</b>${tesla(a) ? '<br><span class="alerte">Vérifie dans l’appli Tesla que cette station accepte les autres marques.</span>' : ''}<div class="boutons"><a class="bouton" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${ll(a)}">Y aller</a><button data-a="services" data-lat="${a.lat}" data-lon="${a.lon}">Autour</button></div>`);
     t += (a.minutes + 6) * C.MIN;
   });
   t += (fin.t - avant) * C.MIN;
@@ -356,7 +358,7 @@ function dessinerBornes() {
 function station(i) {
   const b = B.vues[i], v = car(), dc = b.ccs && b.kw >= 24, kw = dc ? Math.min(150, b.kw) : Math.min(v.ac, b.kw);
   const m = dc ? C.minutesDC(v, 10, 80, kw) : 0.7 * v.cap / C.REND_AC / kw * 60;
-  ouvrir(esc(b.reseau || b.nom), `<p>${esc(b.nom)}<br>${esc(b.adresse)}</p><div class="rang"><span>Puissance pour toi</span><b>${n(kw, kw % 1 ? 1 : 0)} kW</b></div><div class="rang"><span>De 10 à 80 %</span><b>${duree(m)}</b></div><div class="rang"><span>Points de charge</span><b>${b.n}</b></div><div class="rang"><span>Prix déclaré</span><b>${esc(b.tarif || 'non indiqué')}</b></div><div class="rang"><span>Horaires</span><b>${esc(b.horaires === '24/7' ? 'jour et nuit' : b.horaires || 'non indiqués')}</b></div><div class="rang"><span>Carte bancaire</span><b>${b.cb ? 'oui' : 'non indiqué'}</b></div>${b.maj ? `<p class="petit">Fiche mise à jour le ${new Date(b.maj).toLocaleDateString('fr-FR')}.</p>` : ''}<div class="boutons"><a class="bouton" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${ll(b)}">Google Maps</a><a class="bouton" target="_blank" rel="noopener" href="https://waze.com/ul?ll=${ll(b)}&navigate=yes">Waze</a><a class="bouton" target="_blank" rel="noopener" href="https://maps.apple.com/?daddr=${ll(b)}">Plans</a><button data-a="services" data-lat="${b.lat}" data-lon="${b.lon}">Autour</button></div>`);
+  ouvrir(esc(b.reseau || b.nom), `<p>${esc(b.nom)}<br>${esc(b.adresse)}</p>${tesla(b) ? '<p class="alerte">Vérifie dans l’appli Tesla que cette station accepte les autres marques.</p>' : ''}<div class="rang"><span>Puissance pour toi</span><b>${n(kw, kw % 1 ? 1 : 0)} kW</b></div><div class="rang"><span>De 10 à 80 %</span><b>${duree(m)}</b></div><div class="rang"><span>Points de charge</span><b>${b.n}</b></div><div class="rang"><span>Prix déclaré</span><b>${esc(b.tarif || 'non indiqué')}</b></div><div class="rang"><span>Horaires</span><b>${esc(b.horaires === '24/7' ? 'jour et nuit' : b.horaires || 'non indiqués')}</b></div><div class="rang"><span>Carte bancaire</span><b>${b.cb ? 'oui' : 'non indiqué'}</b></div>${b.maj ? `<p class="petit">Fiche mise à jour le ${new Date(b.maj).toLocaleDateString('fr-FR')}.</p>` : ''}<div class="boutons"><a class="bouton" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${ll(b)}">Google Maps</a><a class="bouton" target="_blank" rel="noopener" href="https://waze.com/ul?ll=${ll(b)}&navigate=yes">Waze</a><a class="bouton" target="_blank" rel="noopener" href="https://maps.apple.com/?daddr=${ll(b)}">Plans</a><button data-a="services" data-lat="${b.lat}" data-lon="${b.lon}">Autour</button></div>`);
 }
 async function montrerServices(d) {
   ouvrir('À pied autour de la borne', attente('Recherche'));
@@ -481,7 +483,7 @@ function poserLieu(k, l) {
 
 // ---------- Actions ----------
 const actions = {
-  fermer: () => feuille.close(),
+  fermer: () => { feuille.close(); S.pret = true; garder(); },
   ville: () => ouvrir('Ma ville', `${lieu('ville', 'Pour la météo et l’autonomie')}<button class="plein" data-a="fini-ville">Valider</button>`),
   'fini-ville': () => { feuille.close(); afficher(); },
   pret: () => { S.pret = true; garder(); feuille.close(); afficher(); },
