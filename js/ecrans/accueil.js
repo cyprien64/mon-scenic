@@ -2,9 +2,10 @@ import { $, A, C, D, E, J, S, T, bandeau, cal, car, chargerDirect, conso, curseu
 import { LISTES } from '../contenu.js';
 import { periode, resume, echeances } from '../stats.js';
 import { lignes } from './saisie.js';
+import { rappels } from './voyage.js';
 
 E.dashboard = {
-  html: () => `${titre('Vue d’ensemble', `${esc(S.vehicule.nom)}, ${n(car().cap)} kWh`, `<button class="doux" data-a="ville">${ico('map-pin')}${S.ville ? esc(S.ville.nom.split(',')[0]) : 'Choisir ma ville'}</button>`)}${bandeau()}
+  html: () => `${titre('Vue d’ensemble', `${esc(S.vehicule.nom)}, ${n(car().cap)} kWh`, `<button class="doux" data-a="ville">${ico('map-pin')}${S.ville ? esc(S.ville.nom.split(',')[0]) : 'Choisir ma ville'}</button>`)}${bandeau()}<div id="rappels"></div>
 <section class="bloc heros"><div class="heros-txt"><div class="pile" id="pile"><i></i><input type="range" min="0" max="100" data-k="soc" value="${S.soc}" aria-label="Batterie actuelle en %"></div><div class="heros-chiffres"><div><span class="petit">Batterie</span><div class="geant"><output data-o="soc" data-u="">${n(S.soc)}</output><small>%</small></div><div id="psoc"></div></div><div><span class="petit">Autonomie</span><div class="geant"><span id="km"></span><small>km</small></div><div>${prov('e')}</div></div></div>
 <p class="petit" id="resume"></p><p class="petit">Glisse la pile pour régler le niveau.</p></div>
 <a class="heros-img" href="#/voiture" aria-label="Voir la voiture en 3D"><img src="img/scenic.webp" alt="Renault Scenic E-Tech noir" width="1200" height="560"></a></section>
@@ -14,6 +15,7 @@ E.dashboard = {
 <div class="bloc"><h2>Autonomie des prochains jours</h2><div id="jours"></div></div><div class="bloc"><h2>Électricité en France</h2><div id="reseau">${attente('Lecture du réseau')}</div></div></div>
 <div class="bloc raccourcis">${menu('livraison', 'list-checks', 'Jour de la livraison', '', 'faits')}${menu('guide/debut', 'book-open', 'Ta première semaine', 'L’essentiel pour partir serein')}${menu('guide/panne', 'triangle-alert', 'Ça ne marche pas', 'Câble coincé, borne muette, batterie vide')}</div>`,
   maj() {
+    $('#rappels').innerHTML = rappels();
     const t = tempIci(), v = car(), a = x => C.autonomie(v.cap, S.soc, C.conso(C.ALLURES[x], { temp: t, calage: cal() }));
     $('#km').textContent = n(a('route')); $('#psoc').innerHTML = provReleve('soc');
     $('#pile').className = `pile ${S.soc <= 15 ? 'bas' : ''}`; $('#pile i').style.width = S.soc + '%';
@@ -47,7 +49,7 @@ E.dashboard = {
       $('#jours').innerHTML = `<div class="jours">${l.map(x => `<span>${x.d.toLocaleDateString('fr-FR', { weekday: 'short' })}</span><span class="petit">${n(x.min)}° à ${n(x.max)}°</span><span class="barre"><i style="width:${x.km / m * 100}%"></i></span><b>${n(x.km)} km</b>`).join('')}</div><p class="petit">Avec 80 % de batterie, sur route. Météo : MET Norway.</p>`;
     }
     const tot = LISTES.flatMap(l => l.points).length;
-    $('#faits').textContent = `${Object.values(S.coches).filter(Boolean).length} points vérifiés sur ${tot}`;
+    $('#faits').textContent = `${Object.entries(S.coches).filter(([k, v]) => v && k[0] !== 'v').length} points vérifiés sur ${tot}`;
   },
   async apres() {
     try {

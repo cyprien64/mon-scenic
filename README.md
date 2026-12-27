@@ -6,6 +6,7 @@ Compagnon non officiel du Renault Scenic E-Tech Grande Autonomie : vue d'ensembl
 - `js/calc.js` : tous les calculs, sans réseau. `js/api.js` : services publics. `js/contenu.js` : guide, prix, listes. `js/stats.js` : statistiques et échéances. `js/graphes.js` : graphiques. `js/app.js` : navigation ; `js/ecrans/` : un fichier par écran ; `js/noyau.js` : morceaux partagés.
 - `js/etat.js` : données de l'utilisateur (`localStorage`), contrôle, migration, fusion entre appareils, copies du jour (IndexedDB).
 - `js/sources.js` : sources de données de la voiture. Une source = un objet avec `lire()` ; une panne n'efface jamais la saisie manuelle.
+- `js/voyage.js` : suivi d'un voyage (écart au plan, borne de secours) et d'une recharge en cours, sans réseau ; `js/ecrans/voyage.js` : leurs écrans, `#/trajet/route`, `#/trajet/rayon`, `#/trajet/liste` et `#/recharge/direct`. Rien n'est lu dans la voiture : l'utilisateur recopie le niveau de batterie.
 - Adresses en `#/dashboard`, `#/trajet`, `#/recharge`, `#/statistiques`, `#/bornes`, `#/vehicule`, `#/parametres` ; `404.html` redirige les mêmes sans `#`.
 - Pas de compilation : pour essayer en local, `python3 -m http.server` dans ce dossier.
 - `outils/bornes.py` : rassemble et dédoublonne les bornes. `.github/workflows/site.yml` le lance chaque nuit et publie le site ; un simple `push` reprend les bornes déjà en ligne (`outils/reprendre.sh`) ; `data/` n'est jamais enregistré dans le dépôt.

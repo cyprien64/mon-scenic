@@ -13,7 +13,7 @@ jobs:
     environment: { name: github-pages, url: '${{ steps.p.outputs.page_url }}' }
     steps:
       - uses: actions/checkout@v5
-      - run: node --test tests/calc.test.mjs tests/donnees.test.mjs
+      - run: node --test tests/calc.test.mjs tests/donnees.test.mjs tests/voyage.test.mjs
       - name: Rassembler les bornes
         # Un push reprend les bornes en ligne ; la nuit ou à la main (à faire si bornes.py change), on refait tout.
         run: |

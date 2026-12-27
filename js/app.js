@@ -100,7 +100,7 @@ function afficher() {
   E[nom].apres?.();
   ecran.dataset.pret = location.hash; // écran affiché (repère pour les tests)
 }
-Object.assign(nav, { afficher, majEcran });
+Object.assign(nav, { afficher, majEcran, position });
 let avant = '';
 addEventListener('hashchange', () => { if (feuille.open) feuille.close(); afficher(); if (nav.nom !== avant) { scrollTo(0, 0); ecran.focus({ preventScroll: true }); } avant = nav.nom; });
 // Le retour sur l'appli met à jour l'heure et la météo

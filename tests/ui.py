@@ -55,7 +55,7 @@ def service(route):
     if h in panne: return route.abort()
     z = None
     if h == 'photon.komoot.io':
-        p, nom = (PA, 'Paris') if 'par' in q['q'][0].lower() else (BX, 'Bordeaux')
+        t = q['q'][0].lower(); p, nom = (PA, 'Paris') if 'par' in t else ((0.885, 46.85), 'Poitiers') if 'poi' in t else (BX, 'Bordeaux')
         z = {'features': [{'geometry': {'coordinates': p}, 'properties': {'name': nom, 'countrycode': 'FR', 'state': 'France'}}]}
     elif h == 'api.met.no': z = met()
     elif h == 'router.project-osrm.org': z = table(u.path) if '/table/' in u.path else osrm(u.path)
@@ -76,7 +76,7 @@ with sync_playwright() as p:
     cas = [('light', 375), ('dark', 375), ('dark', 1280), ('light', 768)]
     for theme, larg in cas[int(os.environ['CAS']):][:1] if 'CAS' in os.environ else cas:
         panne.clear()
-        c = b.new_context(viewport={'width': larg, 'height': 812}, color_scheme=theme, locale='fr-FR', timezone_id='Europe/Paris', service_workers='block', device_scale_factor=2)
+        c = b.new_context(viewport={'width': larg, 'height': 812}, color_scheme=theme, locale='fr-FR', timezone_id='Europe/Paris', service_workers='block', device_scale_factor=2, geolocation={'longitude': 0.0, 'latitude': 45.636}, permissions=['geolocation'])
         c.route('**/*', service); pg = c.new_page(); pg.set_default_timeout(6000); err = []
         pg.on('pageerror', lambda e: err.append(str(e))); pg.on('console', lambda m: m.type == 'error' and err.append(m.text))
         def cap(n):
@@ -118,10 +118,30 @@ with sync_playwright() as p:
         pg.check('[data-k="trajet.cb"]'); pg.click('.plein'); pg.wait_for_selector('text=La carte bancaire suffit pour tout le trajet'); pg.uncheck('[data-k="trajet.cb"]')
         pg.click('[data-choix="trajet.retour"][data-v=false]'); pg.click('.plein'); pg.wait_for_selector('#route .etapes')
         pg.click('[data-a=services] >> nth=0'); pg.wait_for_selector('#feuille-corps .rang'); assert 'Chez <i>Léo</i>' in pg.inner_text('dialog'); pg.click('[data-a=fermer]')
+        # Étape, frais, borne de secours
+        pg.click('[data-a=etape]'); ou('dialog [data-lieu="trajet.via"]', 'Poitiers'); pg.click('[data-a=fini-etape]'); pg.click('.plein >> nth=0'); pg.wait_for_selector(pret); x = pg.inner_text('.etapes'); assert 'Poitiers' in x and 'Étape choisie' in x and 'Secours :' in x and 'NaN' not in pg.inner_text('#route'), x
+        pg.fill('[data-k="trajet.peage"]', '60'); avant = pg.inner_text('#frais'); pg.locator('[data-k="trajet.personnes"]').fill('3'); assert 'Par personne' in pg.inner_text('#frais') and 'Par personne' not in avant; cap('trajet-etape')
+        # Voyage : départ, position, borne en panne, recharge suivie, arrivée
+        pg.click('[data-a=demarrer-voyage]'); pg.wait_for_selector('#suivi .grand'); assert 'Bordeaux → Paris' in pg.inner_text('main') and 'NaN' not in pg.inner_text('main'); cap('voyage')
+        pg.click('[data-a=ou-suis-je]'); pg.wait_for_selector('text=/Tu es vers le km/'); k = int(pg.input_value('[data-k="voyage.pos.km"]')); assert 100 < k < 130, k
+        pg.locator('[data-k="voyage.pos.soc"]').fill('45'); x = pg.inner_text('#suivi'); assert 'Par rapport au plan' in x and '−' in x, x; cap('voyage-tendu'); pg.reload(); pg.wait_for_selector('#suivi .grand'); assert pg.input_value('[data-k="voyage.pos.soc"]') == '45'
+        pg.click('[data-a=borne-panne]'); assert 'secours' in pg.inner_text('dialog').lower(); cap('borne-panne'); pg.click('[data-a=eviter-stop]'); pg.wait_for_selector(pret); x = pg.evaluate("document.querySelector('#route').textContent"); assert 'Départ à 45 %' in x.replace('\u202f', ' ').replace('\xa0', ' ') and 'Ma position' in x, x[:900]
+        aller('trajet/route'); pg.locator('[data-k="voyage.pos.soc"]').fill('60'); pg.click('[data-a=charge-voyage]'); pg.wait_for_selector('#direct .grand'); assert '60 %' in pg.inner_text('#direct').replace('\xa0', ' ').replace('\u202f', ' ') and 'Coût à la fin' in pg.inner_text('#direct'), pg.inner_text('#direct'); cap('charge-en-cours')
+        pg.locator('[data-k="enCharge.lu"]').fill('66'); pg.click('[data-a=recaler]'); assert '66 %' in pg.inner_text('#direct .grand').replace('\xa0', ' ').replace('\u202f', ' '); aller('dashboard'); assert 'Recharge en cours' in pg.inner_text('#rappels') and 'Voyage vers Paris' in pg.inner_text('#rappels'); cap('dashboard-rappels')
+        aller('recharge/direct'); pg.locator('[data-k="enCharge.a"]').fill('90'); assert 'Si tu restes' in pg.inner_text('#direct')
+        with pg.expect_download() as d: pg.click('[data-a=rappel-charge]')
+        pg.click('[data-a=debrancher]'); assert pg.input_value('[name=de]') == '60' and pg.input_value('[name=a]') == '66' and float(pg.input_value('[name=kwh]')) > 4; pg.fill('[name=a]', '80'); pg.click('dialog .plein'); pg.wait_for_selector('#suivi .grand'); assert 'passé' in pg.inner_text('#reste') and pg.input_value('[data-k="voyage.pos.soc"]') == '80' and pg.evaluate("JSON.parse(localStorage['mon-scenic']).charges.length") == 1
+        pg.click('[data-a=voyage-arrive]'); assert abs(int(pg.input_value('[name=km]')) - 580) < 15; pg.click('[data-a=finir-sans-noter]'); assert 'Aucun voyage' in pg.inner_text('main') and pg.evaluate("JSON.parse(localStorage['mon-scenic']).trajets.length") == 1
+        aller('trajet/rayon'); assert 'km' in pg.inner_text('#portee .grand') and pg.locator('#carte .leaflet-overlay-pane path').count() == 1; x = pg.inner_text('#portee .grand'); pg.click('[data-choix="rayon.retour"][data-v=true]'); assert pg.inner_text('#portee .grand') != x; cap('rayon')
+        aller('trajet/liste'); pg.check('[data-coche="v0-0"]'); cap('liste'); pg.click('[data-a=vider-liste]'); assert not pg.is_checked('[data-coche="v0-0"]')
+        # Depuis le calcul : une recharge à la maison, puis abandon ; on remet l'historique à zéro pour la suite
+        aller('recharge/calcul'); pg.click('[data-a=demarrer-sim]'); pg.wait_for_selector('#direct .grand'); pg.once('dialog', lambda d: d.accept()); pg.click('[data-a=oublier-charge]'); assert 'Aucune recharge en cours' in pg.inner_text('main')
+        aller('recharge/historique'); pg.once('dialog', lambda d: d.accept()); pg.click('[data-a=effacer]')
+        aller('trajet/prevoir'); pg.click('[data-a=etape]'); ou('[data-lieu="trajet.de"]', 'Bordeaux'); pg.locator('[data-k="trajet.soc"]').fill('90')
         panne.add('data'); aller('dashboard'); aller('trajet'); pg.reload(); pg.click('.plein'); pg.wait_for_selector('.etapes'); panne.add('odre.opendatasoft.com'); aller('dashboard'); aller('trajet'); pg.reload(); pg.click('.plein'); pg.wait_for_selector('text=Pas de solution sûre'); assert 'une partie des bornes' in pg.inner_text('#route')
         panne.add('router.project-osrm.org'); pg.reload(); pg.click('.plein'); pg.wait_for_selector('text=Calcul impossible'); panne.clear(); pg.reload()
         aller('bornes'); pg.click('[data-a=borne-ville]'); pg.wait_for_selector('[data-a=station]'); x = pg.inner_text('#stations'); assert '2 stations' in x and '0,50' not in x and 'Tesla' not in x and 'NaN' not in x and '1 occupé' in x, x; cap('bornes')
-        pg.click('[data-a=station] >> nth=0'); x = pg.inner_text('dialog'); assert 'de 20 à 80' in x and 'QR code' in x and '0,50 €' in x and '<i>Place' in x, x; cap('station'); pg.click('[data-a=aimer]'); pg.click('[data-a=fermer]')
+        pg.click('[data-a=station] >> nth=0'); x = pg.inner_text('dialog'); pg.click('[data-a=avis-borne][data-v="0"]'); assert 'À éviter' in pg.inner_text('#mon-avis'); assert 'de 20 à 80' in x and 'QR code' in x and '0,50 €' in x and '<i>Place' in x, x; cap('station'); pg.click('[data-a=aimer]'); pg.click('[data-a=fermer]')
         pg.click('[data-choix="bornes.prise"][data-v=ccs]'); pg.wait_for_selector('text=/^1 station$/'); pg.click('[data-choix="bornes.prise"][data-v=toutes]'); pg.wait_for_selector('text=2 stations'); pg.click('text=Plus de filtres'); pg.select_option('#operateur', 'Ville'); pg.wait_for_selector('text=/^1 station$/'); pg.select_option('#operateur', ''); pg.select_option('[data-k="bornes.tri"]', 'prix'); pg.wait_for_selector('text=2 stations')
         pg.check('[data-k="bornes.libre"]'); pg.wait_for_selector('text=/^1 station$/'); pg.uncheck('[data-k="bornes.libre"]'); pg.click('[data-choix="bornes.kw"][data-v="3"]'); pg.wait_for_selector('text=3 stations')
         aller('dashboard'); aller('bornes'); pg.click('[data-a=favori]'); assert 'Type 2 22' in pg.inner_text('dialog').replace('\u202f', ' '); pg.click('[data-a=fermer]')

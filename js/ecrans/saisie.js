@@ -15,7 +15,7 @@ const FORMES = {
 export function saisir(q, p = {}) {
   if (nav.demo) { nav.demo = null; nav.afficher(); }
   const [nom, corps] = FORMES[q], fem = q !== 'trajets' && q !== 'pneus';
-  ouvrir(p.id ? `Modifier ${q === 'entretien' ? 'l’opération' : `${fem ? 'la' : 'le'} ${nom}`}` : `Noter un${fem ? 'e' : ''} ${nom}`, `<form data-form="${q}" data-id="${esc(p.id || '')}">${corps(p)}<button class="plein">Enregistrer</button></form>`);
+  ouvrir(p.id ? `Modifier ${q === 'entretien' ? 'l’opération' : `${fem ? 'la' : 'le'} ${nom}`}` : `Noter un${fem ? 'e' : ''} ${nom}`, `<form data-form="${q}" data-id="${esc(p.id || '')}">${p.cloture ? `<input type="hidden" name="cloture" value="${esc(p.cloture)}">` : ''}${corps(p)}<button class="plein">Enregistrer</button></form>`);
 }
 document.addEventListener('submit', e => {
   const z = e.target, q = z.dataset.form, d = Object.fromEntries(new FormData(z)); e.preventDefault();
@@ -32,7 +32,7 @@ document.addEventListener('submit', e => {
     if (q === 'entretien' && d.type === 'Révision' && d.date >= (S.revision.date || '')) S.revision = { date: d.date, km: d.km || 0 };
     if (q === 'trajets') d.estime = d.estime === 'on';
     if (z.dataset.id) d.id = z.dataset.id;
-    noter(q, d);
+    const { cloture, ...ligne } = d; noter(q, ligne); if (cloture) nav.clore[cloture](d);
   }
   feuille.close(); nav.afficher(); avis('Enregistré.');
 });

@@ -1,8 +1,9 @@
 import { $, C, D, E, J, S, actions, agenda, bandeau, cal, car, champ, choix, coche, curseur, depart, duree, esc, eur, garder, heure, ico, jour, liste, n, nav, onglets, plan, prix, prixNuit, prov, rang, tempIci, titre, tuile, vide } from '../noyau.js';
 import { tracer } from '../graphes.js';
 import { lignes } from './saisie.js';
+import { demarrerCharge, htmlDirect, majDirect } from './voyage.js';
 
-const PARTIES = { calcul: 'Calcul', maison: 'Cette nuit', semaine: 'Semaine', rapide: 'Rapide', historique: 'Historique' };
+const PARTIES = { calcul: 'Calcul', direct: 'En cours', maison: 'Cette nuit', semaine: 'Semaine', rapide: 'Rapide', historique: 'Historique' };
 const semaine = () => Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() + i); return d; });
 const PRESETS = { maison: () => ['Borne maison', false, 7.4, prixNuit()], prise: () => ['Prise simple', false, 2.3, prixNuit()], travail: () => ['Travail', false, C.PRISES[S.travail.prise].kw, S.travail.prix], rapide: () => ['Borne rapide', true, 150, S.prixRoute] };
 const simu = o => C.simule({ car: car(), de: S.sim.de, a: S.sim.a, kw: S.sim.kw, dc: S.sim.dc, prix: S.sim.prix, rend: C.borne(+(S.sim.dc ? S.sim.rendDC : S.sim.rendAC) || 90, 50, 100) / 100, moyenne: +S.sim.moyenne || 0, ...o });
@@ -10,7 +11,10 @@ actions.preset = b => { const [, dc, kw, prix] = PRESETS[b.dataset.v](); Object.
 actions['noter-sim'] = () => { const r = simu(); import('./saisie.js').then(m => m.saisir('charges', { kwh: +r.kwh.toFixed(1), euros: +r.euros.toFixed(2), de: S.sim.de, a: S.sim.a, minutes: Math.round(r.minutes), ou: S.sim.dc ? 'borne' : S.sim.lieu === 'travail' ? 'travail' : 'maison' })); };
 actions['ics-charge'] = () => { const p = plan(); agenda('Recharge du Scenic', p.debut, p.fin, `De ${S.soc} à ${n(p.socFin)} %, environ ${eur(p.euros)}. Brancher la voiture.`); };
 
+actions['demarrer-sim'] = () => { const s = S.sim; demarrerCharge({ nom: PRESETS[s.lieu]?.()[0] || (s.dc ? 'Borne rapide' : 'Borne lente'), dc: s.dc, kw: s.kw, prix: s.prix, de: s.de, a: s.a, ou: s.dc ? 'borne' : s.lieu === 'travail' ? 'travail' : s.lieu === 'libre' ? 'borne' : 'maison' }); };
+
 const HTML = {
+  direct: htmlDirect,
   calcul: () => `<div class="rapides quatre">${Object.entries(PRESETS).map(([k, f]) => `<button data-a="preset" data-v="${k}" aria-pressed="${S.sim.lieu === k}">${ico({ maison: 'cable', prise: 'plug', travail: 'map-pin', rapide: 'zap' }[k])}${f()[0]}</button>`).join('')}</div>
 <div class="grille"><div class="bloc">${curseur('sim.de', 'Batterie au début', 0, 100, 1, ' %')}${curseur('sim.a', 'Batterie voulue', 0, 100, 1, ' %')}${choix('sim.dc', 'Type de borne', { false: 'Lente (AC)', true: 'Rapide (DC)' })}<div class="deux">${champ('sim.kw', 'Puissance de la borne (kW)')}${champ('sim.prix', 'Prix du kWh (€)')}</div>
 <details><summary>Réglages avancés</summary><div class="deux">${champ('sim.rendAC', 'Rendement lent (%)', 'number', 'max="100"')}${champ('sim.rendDC', 'Rendement rapide (%)', 'number', 'max="100"')}${champ('sim.moyenne', 'Puissance moyenne (kW)', 'number', 'placeholder="automatique"')}${champ('vehicule.cap', 'Capacité utile (kWh)', 'number', `placeholder="${C.VERSIONS[S.version].cap}"`)}</div><p class="petit">Laisse la puissance moyenne vide pour suivre la courbe de charge de la voiture.</p></details></div><div class="bloc" id="sim"></div></div>
@@ -24,10 +28,11 @@ ${coche('travail.actif', 'Je peux brancher au travail')}<div id="travail" hidden
 actions['jour-travail'] = b => { const j = +b.dataset.v, l = S.travail.jours, i = l.indexOf(j); if (i >= 0) l.splice(i, 1); else l.push(j); garder(); b.setAttribute('aria-pressed', i < 0); nav.majEcran(); };
 
 const MAJ = {
+  direct: majDirect,
   calcul() {
     const s = S.sim, v = car(), r = simu(), ok = s.a > s.de && s.kw > 0;
     $('#sim').innerHTML = !ok ? vide('battery-charging', 'Rien à charger', 'La batterie voulue doit être plus haute que celle du début, avec une puissance supérieure à zéro.') : `<span class="petit">Temps estimé</span><div class="grand">${duree(r.minutes)}</div>${prov('e')}<div class="pile" aria-hidden="true"><i style="width:${s.a}%;opacity:.35"></i><i style="width:${s.de}%"></i></div>
-${rang('Coût', eur(r.euros))}${rang('Énergie dans la batterie', `${n(r.batterie, 1)} kWh`)}${rang('Énergie facturée', `${n(r.kwh, 1)} kWh`)}${rang('Perdue en chaleur', `${n(r.pertes, 1)} kWh`)}${rang('Puissance moyenne', `${n(r.moyenne, 1)} kW`)}${rang('Autonomie gagnée sur route', `${n(r.batterie / C.conso(80, { temp: tempIci(), calage: cal() }) * 100)} km`)}${r.max < s.kw ? `<p class="petit">Ta voiture se limite à ${n(r.max, r.max % 1 ? 1 : 0)} kW.</p>` : ''}<div class="boutons"><button data-a="noter-sim">Noter cette recharge</button></div>`;
+${rang('Coût', eur(r.euros))}${rang('Énergie dans la batterie', `${n(r.batterie, 1)} kWh`)}${rang('Énergie facturée', `${n(r.kwh, 1)} kWh`)}${rang('Perdue en chaleur', `${n(r.pertes, 1)} kWh`)}${rang('Puissance moyenne', `${n(r.moyenne, 1)} kW`)}${rang('Autonomie gagnée sur route', `${n(r.batterie / C.conso(80, { temp: tempIci(), calage: cal() }) * 100)} km`)}${r.max < s.kw ? `<p class="petit">Ta voiture se limite à ${n(r.max, r.max % 1 ? 1 : 0)} kW.</p>` : ''}<div class="boutons"><button data-a="demarrer-sim">${ico('zap')}Je branche</button><button data-a="noter-sim">Noter cette recharge</button></div>`;
     const moy = +s.moyenne || 0, pts = Array.from({ length: 101 }, (_, x) => [x, moy ? Math.min(moy, r.max) : s.dc ? C.puissanceDC(v.courbe, x, r.max) : r.max]);
     if (s.kw > 0) tracer($('#g-courbe'), { type: 'courbe', titre: 'Puissance selon le niveau de batterie', series: [{ nom: 'Puissance', c: 'var(--s1)', pts, aire: true }], xf: x => `${n(x)} %`, pasX: 25, u: ' kW' });
     const l = [2.3, 3.7, 7.4, 11, 22, 50, 100, 150].map(kw => { const dc = kw >= 50, x = simu({ kw, dc, moyenne: 0, prix: dc ? S.prixRoute : prixNuit(), rend: C.borne(+(dc ? s.rendDC : s.rendAC) || 90, 50, 100) / 100 }); return `<tr><th>${n(kw, kw % 1 ? 1 : 0)} kW ${dc ? 'rapide' : 'lente'}</th><td>${duree(x.minutes)}</td><td>${eur(x.euros)}</td></tr>`; });

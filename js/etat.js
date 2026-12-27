@@ -7,7 +7,7 @@ export const CLE = 'mon-scenic', SCHEMA = 3;
 export const DEFAUT = {
   schema: SCHEMA, maj: '', pret: false, version: 'v25', ac22: false, soc: 60, cible: 80, prise: 'p74', heureDepart: '08:00', eco: true, ville: null, theme: 'auto', uconso: 'kwh100',
   tarif: { contrat: 'hphc', base: 0.2001, hp: 0.2142, hc: 0.1589, plages: [['23:00', '07:00']], tempo: [[0.1356, 0.1654], [0.1536, 0.1921], [0.1615, 0.7295]] },
-  trajet: { de: null, a: null, soc: 90, vitesse: 130, charge: 150, minArret: 10, minFin: 15, max: 80, pluie: false, coffre: false, prep: true, programme: false, quand: '', retour: false, reste: 24, surPlace: 'non', cb: false, strategie: 'rapide', conduite: 'normale', temp: '', conso: '' },
+  trajet: { de: null, a: null, soc: 90, vitesse: 130, charge: 150, minArret: 10, minFin: 15, max: 80, pluie: false, coffre: false, prep: true, programme: false, quand: '', via: null, peage: '', personnes: 1, retour: false, reste: 24, surPlace: 'non', cb: false, strategie: 'rapide', conduite: 'normale', temp: '', conso: '' },
   kms: [20, 40, 40, 40, 40, 40, 80] /* dimanche d'abord */, allure: 'route', dc: { de: 15, a: 80, kw: 150, prix: 0.59 },
   travail: { actif: false, prise: 'p74', heures: 7, prix: 0, jours: [1, 2, 3, 4, 5] },
   sim: { de: 20, a: 80, lieu: 'maison', dc: false, kw: 7.4, prix: 0.1589, rendAC: 88, rendDC: 95, moyenne: '' },
@@ -16,9 +16,11 @@ export const DEFAUT = {
   vehicule: { nom: 'Renault Scenic E-Tech', finition: 'Techno, noir', cap: '', circulation: '', consoRef: '', pneus: '', pAv: '', pAr: '', saison: 'ete' },
   stats: { p: '12m', de: '', a: '' },
   reseaux: RESEAUX, favoris: [], habituels: [], charges: [], trajets: [], entretien: [], pneus: [], notes: [],
+  avis: [], voyage: {}, enCharge: {}, rayon: { reserve: 10, allure: 'route', retour: false },
   releves: {}, supprimes: {},
 };
-export const LISTES_DATEES = ['charges', 'trajets', 'entretien', 'pneus', 'notes', 'habituels'];
+export const LISTES_DATEES = ['charges', 'trajets', 'entretien', 'pneus', 'notes', 'habituels', 'avis'];
+export const cleBorne = b => `b${Math.round(b.lat * 1e4)}_${Math.round(b.lon * 1e4)}`;
 export const LIEUX = { maison: 'Maison', travail: 'Travail', borne: 'Borne publique' };
 
 // Fusionne en gardant la forme attendue : un fichier importé abîmé ne peut pas casser l'application.
@@ -46,6 +48,7 @@ const LIGNES = {
   entretien: e => jourOk(e.date) && { date: e.date, type: txt(e.type, 40) || 'Autre', km: opt(e.km), euros: opt(e.euros) || 0, note: txt(e.note, 500) },
   pneus: p => jourOk(p.date) && { date: p.date, km: opt(p.km), av: opt(p.av, 6), ar: opt(p.ar, 6), usure: opt(p.usure, 12) },
   notes: m => jourOk(m.date) && txt(m.texte, 2000).trim() && { date: m.date, texte: txt(m.texte, 2000) },
+  avis: b => lieuOk(b) && jourOk(b.date) && { lat: b.lat, lon: b.lon, nom: txt(b.nom, 80), bon: b.bon === true, date: b.date },
   habituels: h => lieuOk(h.de) && lieuOk(h.a) && { de: forme(null, h.de), a: forme(null, h.a) },
 };
 function lignes(q, l) {
@@ -58,13 +61,25 @@ function lignes(q, l) {
     return [{ id, maj: typeof x.maj === 'string' ? x.maj : '', ...r }];
   });
 }
+const bornePropre = f => ({ ...f, kw: +f.kw || 0, n: +f.n || 1, pay: +f.pay || 0, src: String(f.src), prises: (Array.isArray(f.prises) ? f.prises : []).filter(Array.isArray).map(p => [+p[0] || 0, +p[1] || 0, +p[2] || 1, Array.isArray(p[3]) ? p[3] : []]) });
+const nums = (o, ...k) => objet(o) && k.every(c => Number.isFinite(o[c])), dateOk = d => typeof d === 'string' && !Number.isNaN(+new Date(d));
+// Un voyage ou une recharge en cours abîmé est abandonné, jamais affiché à moitié.
+function voyagePropre(v) {
+  if (!nums(v, 'fait', 'use', 'minArret', 'minFin', 'socFin', 'temp') || !lieuOk(v.de) || !lieuOk(v.a) || !nums(v.base, 'km', 'soc') || !nums(v.pos, 'km', 'soc') || !C.ALLURES[v.allure] || (v.debut && !dateOk(v.debut))) return {};
+  if (!Array.isArray(v.pts) || v.pts.length < 2 || !v.pts.every(p => Array.isArray(p) && p.length === 5 && p.every(Number.isFinite))) return {};
+  if (!Array.isArray(v.arrets) || !v.arrets.every(a => lieuOk(a) && nums(a, 'km', 'arrivee', 'depart', 'minutes', 'euros') && (!a.secours || lieuOk(a.secours) && nums(a.secours, 'loin', 'soc')))) return {};
+  const s = v.suivant ? voyagePropre(v.suivant) : null;
+  return { ...v, debut: v.debut || '', via: lieuOk(v.via) && Number.isFinite(v.via.km) ? v.via : null, arrets: v.arrets.map(a => ({ ...bornePropre(a), secours: a.secours ? bornePropre(a.secours) : null })), suivant: s?.pts ? s : null };
+}
+const chargePropre = c => nums(c, 'kw', 'prix', 'fixe', 'heure', 'de', 'a', 'lu') && c.kw > 0 && nums(c.ref, 'soc') && dateOk(c.ref.date) && dateOk(c.debut) && LIEUX[c.ou] ? { ...c, nom: txt(c.nom, 60), dc: c.dc === true } : {};
 export function charger(x) {
   const s = forme(DEFAUT, x);
   if (!x?.schema && x?.trajet?.quand) s.trajet.programme = true;
   s.schema = SCHEMA;
   for (const q of LISTES_DATEES) s[q] = lignes(q, s[q]);
   s.reseaux = s.reseaux.filter(r => r && typeof r.nom === 'string' && nombre(r.prix));
-  s.favoris = s.favoris.filter(f => lieuOk(f) && typeof f.nom === 'string').map(f => ({ ...f, kw: +f.kw || 0, n: +f.n || 1, pay: +f.pay || 0, src: String(f.src), prises: (Array.isArray(f.prises) ? f.prises : []).filter(Array.isArray).map(p => [+p[0] || 0, +p[1] || 0, +p[2] || 1, Array.isArray(p[3]) ? p[3] : []]) }));
+  s.favoris = s.favoris.filter(f => lieuOk(f) && typeof f.nom === 'string').map(bornePropre);
+  s.voyage = voyagePropre(s.voyage); s.enCharge = chargePropre(s.enCharge); if (!C.ALLURES[s.rayon.allure]) s.rayon.allure = 'route'; s.trajet.personnes = C.borne(Math.round(s.trajet.personnes), 1, 5);
   const parmi = (o, k, l) => { if (!l.includes(o[k])) o[k] = k in DEFAUT ? DEFAUT[k] : o === s.trajet ? DEFAUT.trajet[k] : o === s.sim ? DEFAUT.sim[k] : o === s.bornes ? DEFAUT.bornes[k] : o === s.stats ? DEFAUT.stats[k] : o === s.travail ? DEFAUT.travail[k] : DEFAUT.vehicule[k]; };
   parmi(s, 'theme', ['auto', 'sombre', 'clair']); parmi(s, 'uconso', ['kwh100', 'kmkwh']);
   parmi(s.trajet, 'surPlace', ['non', ...Object.keys(C.PRISES)]); parmi(s.trajet, 'strategie', Object.keys(C.STRATEGIES)); parmi(s.trajet, 'conduite', Object.keys(C.CONDUITES));

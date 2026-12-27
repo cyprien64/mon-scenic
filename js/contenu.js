@@ -82,6 +82,13 @@ export const LISTES = [
   { titre: 'Le premier mois', points: ['Régler l’heure de charge sur tes heures creuses', 'Faire une recharge rapide d’essai', 'Noter ta consommation dans le Carnet', 'Contrôler la pression des pneus à froid', 'Essayer le préchauffage à distance', 'Faire un trajet de plus de 200 km avec l’écran Trajet'] },
 ];
 
+export const VOYAGE = [
+  { titre: 'La veille', points: ['Finir la charge juste avant le départ', 'Pression des pneus à froid, selon le chargement', 'Lave-glace plein', 'Vérifier le trafic et la météo', 'Vérifier l’état des bornes prévues', 'Installer les applis des réseaux du trajet et y enregistrer ta carte'] },
+  { titre: 'Dans la voiture', points: ['Câble Type 2', 'Câble pour prise classique', 'Badge de recharge et carte bancaire', 'Kit de gonflage', 'Gilet et triangle, accessibles', 'Papiers, permis et assistance', 'Chargeur de téléphone, eau et encas'] },
+  { titre: 'Au moment de partir', points: ['Préchauffer ou rafraîchir pendant qu’elle est branchée', 'Bagages lourds au fond du coffre', 'Trappe de charge fermée', 'Noter le kilométrage', 'Envoyer la première borne à la voiture', 'Démarrer le voyage dans le site'] },
+  { titre: 'À l’étranger', points: ['Vignettes et zones à faibles émissions du pays', 'Équipement obligatoire du pays', 'Badge ou appli acceptés là-bas', 'Assurance et assistance valables sur place'] },
+];
+
 // Prix indicatifs relevés en décembre 2026, modifiables dans Réglages. abo : par mois.
 export const RESEAUX = [
   { nom: 'Tesla', prix: 0.52, abo: 12.99, prixAbo: 0.40 },

@@ -177,7 +177,7 @@ export function profil(tr, car, o, meteo = () => ({}), alti = () => null) {
     return { ...s, e, t };
   });
 }
-function au(prof, x, c) {
+export function au(prof, x, c) {
   if (x <= 0 || !prof.length) return 0;
   let a = 0, b = prof.length - 1;
   while (a < b) { const m = (a + b) >> 1; prof[m].km < x ? a = m + 1 : b = m; }
