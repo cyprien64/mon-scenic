@@ -1,6 +1,7 @@
 // Navigation, événements communs et démarrage.
 import { $, A, C, D, E, S, T, actions, avis, chargerDirect, ecran, ecrire, esc, feuille, garder, ico, lieu, lire, n, nav, ouvrir, perdu, premiere, recharger, remplacer } from './noyau.js';
 import { synchroniser } from './sources.js';
+import { lireVoiture } from './ecrans/connexion.js';
 import './ecrans/accueil.js';
 import './ecrans/recharge.js';
 import './ecrans/trajet.js';
@@ -81,7 +82,7 @@ const AUTRES = [['guide', 'Guide', 'book-open'], ['livraison', 'Livraison', 'lis
 const BAS = ['dashboard', 'trajet', 'recharge', 'bornes'];
 const ANCIENS = { '': 'dashboard', accueil: 'dashboard', charge: 'recharge/maison', carnet: 'recharge/historique', reglages: 'parametres' }; // anciennes adresses
 function menus(nom) {
-  const parent = nom === 'voiture' ? 'vehicule' : nom, a = ([k, t, i], c = '') => `<a href="#/${k}" class="${c}" ${k === parent ? 'aria-current="page"' : ''}>${ico(i)}<span>${t}</span></a>`;
+  const parent = nom === 'voiture' || nom === 'connexion' ? 'vehicule' : nom, a = ([k, t, i], c = '') => `<a href="#/${k}" class="${c}" ${k === parent ? 'aria-current="page"' : ''}>${ico(i)}<span>${t}</span></a>`;
   $('#cote').innerHTML = `<a class="marque" href="#/dashboard">${ico('zap')}<span>Mon Scenic</span></a><div>${MENU.map(x => a(x)).join('')}</div><div class="autres">${AUTRES.map(x => a(x)).join('')}</div>`;
   $('#onglets').innerHTML = MENU.filter(x => BAS.includes(x[0])).map(([k, t, i, c]) => a([k, c || t, i])).join('') + `<a href="#/plus" ${BAS.includes(parent) ? '' : 'aria-current="page"'}>${ico('menu')}<span>Plus</span></a>`;
 }
@@ -104,7 +105,8 @@ Object.assign(nav, { afficher, majEcran });
 let avant = '';
 addEventListener('hashchange', () => { if (feuille.open) feuille.close(); afficher(); if (nav.nom !== avant) { scrollTo(0, 0); ecran.focus({ preventScroll: true }); } avant = nav.nom; });
 // Le retour sur l'appli met à jour l'heure et la météo
-document.addEventListener('visibilitychange', () => { if (!document.hidden) chargerDirect().then(majEcran); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { chargerDirect().then(majEcran); suivreVoiture(); } });
+const suivreVoiture = () => lireVoiture().then(neuf => { if (neuf || nav.nom === 'connexion') majEcran(); }).catch(() => {});
 addEventListener('storage', e => { if (e.key === T.CLE && e.newValue && !feuille.open) { recharger(e.newValue); afficher(); } });
 
 // Sources automatiques : le raccourci iPhone ouvre le site avec ?soc=63&km=12000
@@ -118,6 +120,7 @@ const copies = await T.listeCopies().catch(() => []);
 if (!premiere && !perdu) T.copier(S, C.jourLocal(new Date())).catch(() => {}); // état d'avant les changements du jour
 if ((premiere || perdu) && copies.length) ouvrir('Retrouver tes données', `<p>Ce navigateur a perdu tes données, mais une copie automatique du ${new Date(copies[0].slice(0, 10) + 'T12:00').toLocaleDateString('fr-FR')} est encore là.</p><button class="plein" data-a="reprendre-copie">La reprendre</button><div class="boutons"><button data-a="fermer">Repartir de zéro</button></div>`);
 else if (!S.pret) nav.bienvenue();
+suivreVoiture();
 navigator.storage?.persist?.().catch(() => {}); // demande au navigateur de ne pas effacer les données
 chargerDirect().then(() => { majEcran(); if (nav.nom === 'dashboard') E.dashboard.apres(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

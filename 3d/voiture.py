@@ -9,16 +9,17 @@ AV, AR, RR = 1.393, -1.392, 0.354  # essieux, rayon de roue
 bpy.ops.wm.read_factory_settings(use_empty=True)
 SC = bpy.context.scene
 
-def mat(nom, c, metal=0., rug=.5, vernis=0., emet=0.):
+def mat(nom, c, metal=0., rug=.5, vernis=0., emet=0., alpha=1.):
     m = bpy.data.materials.new(nom); m.use_nodes = True; b = m.node_tree.nodes['Principled BSDF']
     b.inputs['Base Color'].default_value = (*c, 1); b.inputs['Metallic'].default_value = metal; b.inputs['Roughness'].default_value = rug
     b.inputs['Coat Weight'].default_value = vernis; b.inputs['Coat Roughness'].default_value = .04
+    if alpha < 1: b.inputs['Alpha'].default_value = alpha; m.surface_render_method = 'BLENDED'
     if emet: b.inputs['Emission Color'].default_value = (*c, 1); b.inputs['Emission Strength'].default_value = emet
     return m
-M = dict(noir=mat('Noir étoilé', (.006, .0065, .009), .3, .3, 1), mate=mat('Plastique', (.028, .029, .031), 0, .72), vitre=mat('Vitre', (.010, .014, .019), .2, .05, 1),
-         pare=mat('Pare-brise', (.035, .047, .058), .2, .05, 1), laque=mat('Laque', (.004, .004, .005), 0, .1, 1), chrome=mat('Satin', (.42, .43, .45), 1, .34), joint=mat('Joint', (.001, .001, .001), 0, .9),
-         blanc=mat('Feu avant', (.92, .96, 1), 0, .3, 0, 2.5), rouge=mat('Feu arrière', (.75, .01, .008), 0, .3, 0, 1.1), catad=mat('Catadioptre', (.25, .004, .004), 0, .2, 1), fume=mat('Optique', (.03, .034, .04), .3, .1, 1), plaque=mat('Plaque', (.82, .83, .84), 0, .5),
-         pneu=mat('Pneu', (.018, .018, .019), 0, .85), jante=mat('Jante noire', (.02, .021, .023), .4, .3, .5), alu=mat('Jante diamantée', (.7, .71, .73), 1, .24), trappe=mat('Trappe', (.006, .0065, .009), .3, .3, 1), bleu=mat('Bleu', (.02, .1, .5), 0, .5))
+M = dict(noir=mat('Noir étoilé', (.0085, .009, .012), .35, .28, 1), mate=mat('Plastique', (.028, .029, .031), 0, .72), vitre=mat('Vitre', (.006, .008, .011), 0, .04, 1, 0, .80),
+         pare=mat('Pare-brise', (.02, .028, .034), 0, .03, 1, 0, .34), laque=mat('Laque', (.004, .004, .005), 0, .1, 1), chrome=mat('Satin', (.42, .43, .45), 1, .34), motif=mat('Motif', (.085, .09, .098), .7, .32, .6), reflet=mat('Réflecteur', (.55, .58, .62), .9, .18, 1), joint=mat('Joint', (.001, .001, .001), 0, .9),
+         blanc=mat('Feu avant', (.92, .96, 1), 0, .3, 0, 2.5), rouge=mat('Feu arrière', (.62, .002, .004), 0, .3, 0, .75), catad=mat('Catadioptre', (.25, .004, .004), 0, .2, 1), fume=mat('Optique', (.03, .034, .04), .3, .1, 1), plaque=mat('Plaque', (.82, .83, .84), 0, .5),
+         pneu=mat('Pneu', (.018, .018, .019), 0, .85), jante=mat('Jante noire', (.02, .021, .023), .4, .3, .5), alu=mat('Jante diamantée', (.7, .71, .73), 1, .24), trappe=mat('Trappe', (.0085, .009, .012), .35, .28, 1), tissu=mat('Tissu', (.15, .155, .165), 0, .9), cuir=mat('Habitacle', (.022, .023, .025), 0, .7), ecran=mat('Écran', (.03, .16, .13), 0, .2, 1, .8))
 
 def objet(nom, verts, faces, m, lisse=True):
     me = bpy.data.meshes.new(nom); me.from_pydata([tuple(v) for v in verts], [], faces); me.materials.append(M[m]); me.update()
@@ -31,11 +32,12 @@ def appliquer(o):
 # ---------- Carrosserie : lignes d'eau empilées ----------
 # z côté, z avant, z arrière, x avant, x arrière, demi-largeur, exposant avant, exposant arrière
 L = np.array([
-    [.22, .24, .27, 1.80, -1.80, .70, 5.8, 6], [.17, .20, .24, 2.06, -2.03, .845, 5.8, 6], [.19, .22, .27, 2.14, -2.12, .872, 5, 6],
-    [.32, .33, .38, 2.195, -2.19, .884, 5.8, 6], [.46, .46, .50, 2.215, -2.222, .886, 5.8, 6], [.60, .60, .62, 2.232, -2.200, .884, 5, 6],
-    [.72, .72, .74, 2.236, -2.165, .905, 4.8, 6], [.81, .80, .86, 2.220, -2.175, .926, 4.6, 6], [.875, .86, .94, 2.180, -2.150, .924, 4.5, 6],
-    [.925, .895, 1.0, 2.110, -2.110, .905, 4.4, 5.5], [.955, .925, 1.03, 1.98, -2.085, .882, 4.2, 5.2], [.975, .985, 1.045, 1.60, -2.07, .862, 4.2, 5],
-    [.99, 1.040, 1.055, 1.22, -2.06, .842, 4.4, 5], [1.00, 1.055, 1.065, 1.08, -2.05, .828, 3.6, 5], [1.03, 1.08, 1.09, 1.03, -2.035, .815, 3.4, 5],
+    [.22, .24, .27, 1.80, -1.80, .70, 5.8, 6], [.17, .20, .24, 2.10, -2.05, .845, 5.8, 6], [.19, .22, .27, 2.185, -2.14, .872, 5.2, 6], [.23, .25, .30, 2.205, -2.175, .876, 5.4, 6],
+    [.32, .33, .38, 2.190, -2.205, .882, 5.8, 6.4], [.46, .47, .49, 2.195, -2.222, .884, 5.8, 6.6], [.50, .52, .515, 2.215, -2.215, .884, 5.8, 6.6], [.53, .55, .54, 2.243, -2.165, .885, 5.6, 6.4],
+    [.60, .60, .62, 2.248, -2.150, .886, 5.4, 6.2], [.70, .70, .715, 2.240, -2.165, .900, 5.0, 6.2], [.72, .725, .735, 2.238, -2.185, .905, 5.0, 6.2], [.74, .745, .755, 2.234, -2.183, .910, 4.9, 6.2],
+    [.80, .80, .84, 2.218, -2.160, .926, 4.8, 6.2], [.862, .858, .93, 2.190, -2.135, .932, 4.7, 6.2], [.878, .875, .95, 2.178, -2.125, .932, 4.7, 6.2], [.892, .892, .965, 2.150, -2.115, .926, 4.6, 6],
+    [.930, .918, 1.005, 2.06, -2.100, .902, 4.4, 5.6], [.955, .945, 1.03, 1.93, -2.085, .882, 4.2, 5.2], [.975, .993, 1.045, 1.60, -2.07, .862, 4.2, 5],
+    [.99, 1.042, 1.055, 1.22, -2.06, .842, 4.4, 5], [1.00, 1.055, 1.065, 1.08, -2.05, .828, 3.6, 5], [1.03, 1.08, 1.09, 1.03, -2.035, .815, 3.4, 5],
     [1.20, 1.23, 1.24, .775, -1.935, .752, 3.4, 5], [1.36, 1.38, 1.375, .50, -1.835, .690, 3.4, 5], [1.455, 1.475, 1.455, .285, -1.80, .640, 3.6, 5],
     [1.495, 1.515, 1.485, .16, -1.80, .602, 3.8, 5], [1.520, 1.532, 1.497, .06, -1.76, .53, 4, 5], [1.535, 1.540, 1.503, 0., -1.72, .36, 4, 5],
     [1.543, 1.545, 1.506, -.03, -1.70, .18, 4, 5], [1.546, 1.547, 1.507, -.05, -1.69, 0., 4, 5]])
@@ -50,16 +52,21 @@ def contour(l, t):  # t de 0 (milieu avant) à pi (milieu arrière)
     c, s = abs(math.cos(t)) ** (2 / n), abs(math.sin(t)) ** (2 / n)
     mil = -.25; x = mil + ((xf - mil) if av else (xr - mil)) * c; y = w * s
     k = c ** 3.2; z = zc * (1 - k) + (zf if av else zr) * k
-    # volumes : ailes galbées, creux de porte, nervure du capot
+    # volumes : ailes musclées, bas de porte creusé avec une arête, épaule, nervures du capot
     if .25 < z < 1.0:
-        g = math.exp(-((x - AV) / .42) ** 2) + math.exp(-((x - AR) / .46) ** 2)
-        y += s ** 4 * (.020 * g - .022 * math.exp(-((z - .56) / .13) ** 2) * math.exp(-(x / .75) ** 4))
-    if z > .9 and 1.05 < x < 2.05: z += .012 * math.exp(-((abs(y) - .47) / .10) ** 2) * min(1, (2.05 - x) * 4) * min(1, (x - 1.05) * 6)
+        ga, gr = math.exp(-((x - AV) / .44) ** 2), math.exp(-((x - AR) / .50) ** 2); porte = math.exp(-((x + .02) / .86) ** 6); f = s ** 4
+        y += f * (.022 * ga * min(1, max(0, (.93 - z) / .12)) + .030 * gr * min(1, max(0, (.95 - z) / .12)))
+        bas = .47 + .05 * (.9 - x) / 1.8  # l'arête monte vers l'arrière
+        y -= f * porte * .034 * max(0, 1 - abs(z - bas - .10) / (.17 if z > bas + .10 else .075))
+        y += f * .007 * max(0, 1 - abs(z - .872) / .035)
+    if z > .88 and 1.0 < x < 2.12:
+        b = .40 + .10 * (2.1 - x); m_ = min(1, (2.12 - x) * 5) * min(1, (x - 1.0) * 5)
+        z += m_ * (.016 * max(0, 1 - abs(abs(y) - b) / .085) - .006 * max(0, 1 - abs(y) / .30))
     return Vector((x, y, z))
 ref = max(L, key=lambda r: r[5])
 fin = [contour(ref, t) for t in np.linspace(0, math.pi, 6001)]
 ab = np.concatenate([[0], np.cumsum([(a - b).length for a, b in zip(fin, fin[1:])])]); LONG = ab[-1]
-T = np.interp(np.linspace(0, LONG, 121), ab, np.linspace(0, math.pi, 6001))
+T = np.interp(np.linspace(0, LONG, 151), ab, np.linspace(0, math.pi, 6001))
 nC = len(T); V = []; F = []
 for l in rangs: V += [contour(l, t) for t in T]
 for i in range(len(rangs) - 1):
@@ -72,6 +79,25 @@ for f in F:
 bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=.0008); bmesh.ops.dissolve_degenerate(bm, dist=.0005, edges=bm.edges)
 bmesh.ops.recalc_face_normals(bm, faces=bm.faces); ARBRE = BVHTree.FromBMesh(bm)
 bmesh.ops.delete(bm, geom=[f for f in bm.faces if (c := f.calc_center_median()) and abs(c.y) > .5 and min(math.hypot(c.x - AV, c.z - RR), math.hypot(c.x - AR, c.z - RR)) < .405], context='FACES')
+vit = [[(.72, 1.055), (.32, 1.345), (.15, 1.425), (.02, 1.445), (-.04, 1.045)], [(-.10, 1.047), (-.055, 1.447), (-.55, 1.442), (-.90, 1.415), (-.985, 1.10), (-.94, 1.065)], [(-1.03, 1.10), (-.955, 1.405), (-1.10, 1.385), (-1.42, 1.245), (-1.36, 1.215)]]
+PARE = [(-.76, 1.085), (.76, 1.085), (.735, 1.15), (.585, 1.44), (.30, 1.468), (-.30, 1.468), (-.585, 1.44), (-.735, 1.15)]
+LUN = [(-.70, 1.09), (.70, 1.09), (.64, 1.27), (.555, 1.42), (-.555, 1.42), (-.64, 1.27)]
+def dedans(p, po):
+    k = False
+    for (x1, y1), (x2, y2) in zip(po, po[1:] + po[:1]):
+        if (y1 > p[1]) != (y2 > p[1]) and p[0] < (x2 - x1) * (p[1] - y1) / (y2 - y1) + x1: k = not k
+    return k
+def percer(po, axe, garde):  # découpe la tôle derrière une vitre, au bord exact ; axe : direction du regard
+    u = 1 - axe
+    a0, a1, b0, b1 = min(p[0] for p in po) - .04, max(p[0] for p in po) + .04, min(p[1] for p in po) - .04, max(p[1] for p in po) + .04
+    pres = lambda f: (c := f.calc_center_median()) and garde(c) and a0 < c[u] < a1 and b0 < c.z < b1
+    for p, q in zip(po, po[1:] + po[:1]):
+        fs = [f for f in bm.faces if pres(f)]; d = Vector((0, 0, q[1] - p[1])); d[u] = q[0] - p[0]; e = Vector((0, 0, 0)); e[axe] = 1; o = Vector((0, 0, p[1])); o[u] = p[0]
+        bmesh.ops.bisect_plane(bm, geom=list({v for f in fs for v in f.verts}) + list({v for f in fs for v in f.edges}) + fs, plane_co=o, plane_no=d.cross(e).normalized(), dist=1e-5)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if pres(f) and dedans((f.calc_center_median()[u], f.calc_center_median().z), po)], context='FACES')
+for po in vit:
+    for c in (1, -1): percer(po, 1, lambda v, c=c: v.y * c > .4)
+percer(PARE, 0, lambda v: v.x > .1); percer(LUN, 0, lambda v: v.x < -1.7)
 me = bpy.data.meshes.new('Carrosserie'); bm.to_mesh(me); me.materials.append(M['noir']); me.shade_smooth(); corps = bpy.data.objects.new('Carrosserie', me); SC.collection.objects.link(corps)
 
 # ---------- Pièces plaquées sur la carrosserie ----------
@@ -120,20 +146,26 @@ def trait(pts, l=.004, ferme=False):  # ligne -> petits quadrilatères
     return r
 def arc(cx, cz, r, a, b, n=28): return [(cx + r * math.cos(math.radians(t)), cz + r * math.sin(math.radians(t))) for t in np.linspace(a, b, n)]
 
+from mathutils.geometry import tessellate_polygon
 # Protections noires : passages de roue, bas de caisse
-def passage(cx, a, b):
-    e, i = arc(cx, RR, .462, a, b), arc(cx, RR, .388, a, b)
-    return [[e[k], e[k + 1], i[k + 1], i[k]] for k in range(len(e) - 1)]
-plaque('Passages', passage(AV, -22, 204) + passage(AR, -24, 202), 'mate', 'cote', .014, .05, .05)
-plaque('Bas de caisse', [[(-.97, .17), (.97, .17), (.955, .36), (.80, .345), (-.80, .345), (-.955, .36)]], 'mate', 'cote', .016, .03)
+def passage(nom, cx, a, b, n=48):  # lèvre lisse : la courbe suit la tôle en moyenne, sans ses petites bosses
+    e = arc(cx, RR, .462, a, b, n); y = np.array([rayon('cote', x, max(z, .24), 1)[0].y for x, z in e]); xs = np.array([p[0] - cx for p in e])
+    k = np.polyfit(xs, y, 4); lis = np.polyval(k, xs); lis += max(0, float(np.max(y - lis))) + .006
+    for c in (1, -1):
+        vv = []; ff = []; prof = [(.466, -.030), (.462, .002), (.452, .010), (.402, .013), (.390, .006), (.388, -.07)]; m = len(prof)
+        for t, yy in zip(np.linspace(a, b, n), lis): t = math.radians(t); vv += [Vector((cx + q * math.cos(t), c * (yy + d), RR + q * math.sin(t))) for q, d in prof]
+        for i in range(n - 1): ff += [(i * m + j, i * m + j + 1, (i + 1) * m + j + 1, (i + 1) * m + j)[::c] for j in range(m - 1)]
+        objet(f'{nom} {c}', vv, ff, 'mate')
+passage('Passage avant', AV, -22, 204); passage('Passage arrière', AR, -24, 202)
+plaque('Bas de caisse', [[(-.97, .225), (.97, .225), (.955, .36), (.80, .345), (-.80, .345), (-.955, .36)]], 'mate', 'cote', .016, .03)
 plaque('Protection portes', [[(-.90, .37), (.86, .37), (.60, .415), (-.10, .425), (-.70, .50), (-.86, .53)]], 'mate', 'cote', .012, .02)
 plaque('Filet protection', [[(-.80, .505), (-.70, .49), (-.10, .417), (.58, .407), (.58, .400), (-.10, .408), (-.70, .478)]], 'laque', 'cote', .014)
 # Vitres latérales, entourage satiné, custode
-vit = [[(.72, 1.055), (.32, 1.345), (.15, 1.425), (.02, 1.445), (-.04, 1.045)], [(-.10, 1.047), (-.055, 1.447), (-.55, 1.442), (-.90, 1.415), (-.985, 1.10), (-.94, 1.065)], [(-1.03, 1.10), (-.955, 1.405), (-1.10, 1.385), (-1.42, 1.245), (-1.36, 1.215)]]
+def cadre(ext, trous): pts = [p for b in [ext] + trous for p in b]; return [[pts[k] for k in t] for t in tessellate_polygon([[Vector((*p, 0)) for p in b] for b in [ext] + trous])]
 tour = [(.80, 1.035), (.34, 1.372), (.16, 1.445), (-.10, 1.466), (-.55, 1.463), (-.93, 1.435), (-1.13, 1.405), (-1.47, 1.245), (-1.36, 1.195), (-1.00, 1.055), (-.90, 1.035)]
-plaque('Entourage', [tour], 'laque', 'cote', .003, 0, .03)
-plaque('Vitres avant', vit[:1], 'pare', 'cote', .006, 0, .03); plaque('Vitres arrière', vit[1:], 'vitre', 'cote', .006, 0, .03)
-plaque('Jonc', trait(tour[:7], .013), 'chrome', 'cote', .010, .008)
+plaque('Entourage', cadre(tour, vit), 'laque', 'cote', .004, 0, .03)
+plaque('Vitres avant', vit[:1], 'pare', 'cote', .002, 0, .05); plaque('Vitres arrière', vit[1:], 'vitre', 'cote', .002, 0, .05)
+plaque('Jonc', trait([tuple(p) for p in chaikin(np.array(tour[:7]), 2)], .013), 'chrome', 'cote', .013, .010, .012)
 plaque('Custode', [[(-1.14, 1.407), (-1.17, 1.44), (-1.52, 1.375), (-1.74, 1.155), (-1.49, 1.243)]], 'chrome', 'cote', .006, 0, .03)
 # Portes, poignées, ailes, trappe
 plaque('Lignes', trait([(.88, 1.02), (.93, .90), (.90, .62), (.84, .38)]) + trait([(-.055, 1.03), (-.05, .80), (-.07, .38)]) + trait([(-.98, 1.05), (-1.02, .95), (-.95, .80), (-.90, .70)])
@@ -143,8 +175,9 @@ plaque('Trappe', [tr], 'trappe', 'cote', .003, 0, .03, (-1,)); plaque('Contour t
 # ---------- Avant ----------
 plaque('Bandeau', [[(-Fv(.36), .795), (Fv(.36), .795), (Fv(.36), .842), (-Fv(.36), .842)]], 'laque', d=.004, cotes=(1,))
 plaque('Optiques', [[(Fv(.34), .795), (Fv(.60), .778), (Sd(1.90), .785), (Sd(1.80), .80), (Sd(1.70), .883), (Sd(1.86), .885), (Fv(.62), .858), (Fv(.34), .842)]], 'fume', d=.006)
-plaque('Feux de jour', [[(Fv(.42), .845), (Fv(.62), .853), (Sd(1.92), .872), (Sd(1.92), .863), (Fv(.62), .845), (Fv(.42), .838)]] + [[(Sd(1.86 - k * .032), .815 + k * .012), (Sd(1.86 - k * .032) + .011, .815 + k * .012), (Sd(1.86 - k * .032) - .012, .875), (Sd(1.86 - k * .032) - .023, .875)] for k in range(4)]
-       + [[(Fv(y), .803), (Fv(y) + .055, .803), (Fv(y) + .06, .828), (Fv(y) + .008, .828)] for y in (.47, .56, .65)], 'blanc', d=.009)
+plaque('Feux de jour', [[(Fv(.50), .846), (Fv(.66), .853), (Sd(1.93), .866), (Sd(1.93), .860), (Fv(.66), .846), (Fv(.50), .841)]] + [[(Sd(1.865 - k * .026), .818 + k * .010), (Sd(1.865 - k * .026) + .008, .818 + k * .010), (Sd(1.865 - k * .026) - .012, .873), (Sd(1.865 - k * .026) - .020, .873)] for k in range(4)], 'blanc', d=.009)
+plaque('Réflecteurs', [[(Fv(y), .806), (Fv(y) + .048, .806), (Fv(y) + .053, .828), (Fv(y) + .007, .828)] for y in (.44, .51, .58, .65)], 'reflet', d=.008)
+plaque('Dessous d’optique', trait([(Fv(.36), .793), (Fv(.60), .775), (Sd(1.91), .782), (Sd(1.80), .798)], .008), 'laque', d=.010)
 plaque('Calandre', [[(-Fv(.72), .765), (-Fv(.45), .66), (-.12, .632), (.12, .632), (Fv(.45), .66), (Fv(.72), .765), (Fv(.36), .79), (-Fv(.36), .79)]], 'laque', d=.003, cotes=(1,))
 motif = []
 for i in range(6):
@@ -152,27 +185,31 @@ for i in range(6):
         s, z = .115 + j * .030 + (i % 2) * .015, .648 + i * .026; t = 1 - j / 34
         if z < .645 + max(0, s - .2) * .20 or z > .782: continue
         a, b = .0125 * t, .0115 * t; motif.append([(s - a, z), (s - a * .4, z + b), (s + a * .4, z + b), (s + a, z), (s + a * .4, z - b), (s - a * .4, z - b)])
-plaque('Motif calandre', motif, 'noir', d=.0085)
+plaque('Motif calandre', motif, 'motif', d=.0085)
 def losange(e, h, z): return [(-e, z), (0, z + h), (e, z), (0, z - h)]
-def logo(nom, mode, z, h, d): plaque(nom + ' fond', [losange(h * .66, h * 1.12, z)], 'laque', mode, d, .012, .02, (1,)); plaque(nom, trait(losange(h * .34, h * .62, z), h * .13, True) + trait([(-h * .1, z + h * .98), (-h * .54, z), (-h * .1, z - h * .98)], h * .13) + trait([(h * .1, z - h * .98), (h * .54, z), (h * .1, z + h * .98)], h * .13), 'chrome', mode, d + .006, 0, .02, (1,))
+def logo(nom, mode, z, h, d):
+    plaque(nom + ' fond', [losange(h * .70, h * 1.16, z)], 'laque', mode, d, .012, .02, (1,))
+    plaque(nom, cadre(losange(h * .62, h * 1.02, z), [losange(h * .50, h * .82, z)]) + cadre(losange(h * .38, h * .625, z), [losange(h * .25, h * .41, z)]), 'chrome', mode, d + .006, 0, .02, (1,))
 logo('Logo avant', 'tour', .735, .092, .014)
 fl = [(Fv(.775), .665), (Sd(2.02), .672), (Sd(1.90), .545), (Fv(.835), .375), (Fv(.80), .40), (Fv(.85), .54)]
 plaque('Flèches', [fl], 'laque', d=.004)
 plaque('Feux flèches', [[(a + .012, z), (b - .010, z), (b - .010, z + .013), (a + .012, z + .013)] for z in np.arange(.425, .655, .026) for a, b in [(np.interp(z, [.375, .40, .54, .665], [fl[3][0], fl[4][0], fl[5][0], fl[0][0]]), np.interp(z, [.375, .545, .672], [fl[3][0], fl[2][0], fl[1][0]]))]], 'blanc', d=.008)
-plaque('Bouclier', [[(-Fv(.80), .25), (-Fv(.66), .43), (-Fv(.56), .52), (Fv(.56), .52), (Fv(.66), .43), (Fv(.80), .25), (Fv(.78), .19), (-Fv(.78), .19)]], 'mate', d=.008, ep=.02, cotes=(1,))
-plaque('Prise d’air', [[(-.50, .27), (-.44, .385), (.44, .385), (.50, .27)]], 'joint', d=.010, cotes=(1,))
-plaque('Lames', [[(-.49 + k * .012, z), (.49 - k * .012, z), (.49 - k * .012, z + .010), (-.49 + k * .012, z + .010)] for k, z in enumerate(np.arange(.285, .38, .022))], 'mate', d=.020, cotes=(1,))
-plaque('Lèvre avant', [[(-Fv(.80), .262), (-Fv(.62), .228), (0, .214), (Fv(.62), .228), (Fv(.80), .262), (Fv(.80), .238), (Fv(.62), .212), (0, .200), (-Fv(.62), .212), (-Fv(.80), .238)]], 'chrome', d=.014, cotes=(1,))
-plaque('Plaque avant', [[(-.26, .405), (.26, .405), (.26, .515), (-.26, .515)]], 'plaque', d=.024, ep=.014, cotes=(1,))
+plaque('Bouclier', [[(-Fv(.80), .25), (-Fv(.66), .43), (-Fv(.56), .52), (Fv(.56), .52), (Fv(.66), .43), (Fv(.80), .25), (Fv(.78), .19), (-Fv(.78), .19)]], 'mate', d=.013, ep=.025, pas=.018, cotes=(1,))
+plaque('Prise d’air', [[(-.50, .27), (-.44, .385), (.44, .385), (.50, .27)]], 'joint', d=.016, cotes=(1,))
+plaque('Lames', [[(-.49 + k * .012, z), (.49 - k * .012, z), (.49 - k * .012, z + .010), (-.49 + k * .012, z + .010)] for k, z in enumerate(np.arange(.285, .38, .022))], 'mate', d=.024, cotes=(1,))
+plaque('Lèvre avant', [[(-Fv(.80), .262), (-Fv(.62), .228), (0, .214), (Fv(.62), .228), (Fv(.80), .262), (Fv(.80), .238), (Fv(.62), .212), (0, .200), (-Fv(.62), .212), (-Fv(.80), .238)]], 'chrome', d=.019, cotes=(1,))
+plaque('Plaque avant', [[(-.26, .405), (.26, .405), (.26, .515), (-.26, .515)]], 'plaque', d=.030, ep=.014, cotes=(1,))
 plaque('Lignes capot', trait([(Fv(.0), .872), (Fv(.4), .876), (Fv(.70), .893), (Sd(1.82), .912), (Sd(1.55), .948), (Sd(1.20), .972)], .005), 'joint', d=.002)
 # ---------- Pare-brise et arrière ----------
-plaque('Pare-brise', [[(-.76, 1.085), (.76, 1.085), (.735, 1.15), (.585, 1.44), (.30, 1.468), (-.30, 1.468), (-.585, 1.44), (-.735, 1.15)]], 'pare', 'avant', .004, 0, .03, (1,))
+plaque('Pare-brise', [PARE], 'pare', 'avant', .002, 0, .05, (1,))
+plaque('Bord pare-brise', cadre([(-.785, 1.07), (.785, 1.07), (.76, 1.15), (.605, 1.455), (.30, 1.482), (-.30, 1.482), (-.605, 1.455), (-.76, 1.15)], [[(-.72, 1.112), (.72, 1.112), (.70, 1.16), (.56, 1.415), (.30, 1.435), (-.30, 1.435), (-.56, 1.415), (-.70, 1.16)]]), 'laque', 'avant', .004, 0, .03, (1,))
 plaque('Essuie-glaces', trait([(-.62, 1.10), (.05, 1.12)], .012) + trait([(.02, 1.095), (.62, 1.115)], .012), 'mate', 'avant', .012, .008, .05, (1,))
-plaque('Lunette', [[(-.70, 1.09), (.70, 1.09), (.64, 1.27), (.555, 1.42), (-.555, 1.42), (-.64, 1.27)]], 'vitre', 'arriere', .005, 0, .03, (1,))
+plaque('Lunette', [LUN], 'vitre', 'arriere', .002, 0, .05, (1,))
+plaque('Bord lunette', cadre([(-.725, 1.075), (.725, 1.075), (.665, 1.27), (.575, 1.435), (-.575, 1.435), (-.665, 1.27)], [[(-.665, 1.115), (.665, 1.115), (.61, 1.27), (.53, 1.395), (-.53, 1.395), (-.61, 1.27)]]), 'laque', 'arriere', .004, 0, .03, (1,))
 plaque('Essuie-glace arrière', trait([(-.02, 1.125), (.30, 1.15)], .018), 'laque', 'arriere', .016, .012, .05, (1,))
 fr = [(Ar(.34), .925), (Ar(.66), .955), (Sd(-1.98), .965), (Sd(-1.86), .955), (Sd(-1.93), .86), (Sd(-1.90), .725), (Ar(.84), .715), (Ar(.80), .80), (Ar(.66), .875), (Ar(.36), .89)]
 plaque('Feux arrière', [fr], 'fume', d=.007)
-plaque('Signature arrière', trait([(Ar(.40), .908), (Ar(.68), .922), (Sd(-2.02), .905)], .020) + trait([(Ar(.70), .905), (Ar(.845), .83), (Ar(.875), .74)], .024) + trait([(Sd(-1.92), .945), (Sd(-1.985), .86), (Sd(-1.95), .74)], .018), 'rouge', d=.011)
+plaque('Signature arrière', trait([(Ar(.40), .905), (Ar(.60), .912), (Ar(.76), .905)], .013) + trait([(Sd(-1.915), .94), (Ar(.80), .872), (Sd(-1.945), .742)], .013), 'rouge', d=.011)
 logo('Logo arrière', 'tour', .93, .062, .010); 
 for nm in ('Logo arrière', 'Logo arrière fond'): bpy.data.objects.remove(bpy.data.objects[nm])
 logo('Logo arrière', 'arriere', .92, .058, .008)
@@ -222,22 +259,37 @@ for cx in (AV, AR):
     for c in (1, -1):
         q = f'{"avant" if cx > 0 else "arrière"} {"gauche" if c > 0 else "droite"}'; yo = .876
         tourne('Puits ' + q, [(.0, .56), (.398, .56), (.398, .845)], 'joint', cx, c, 40, .19)
-        tourne('Pneu ' + q, [(.243, yo - .20), (.33, yo - .205), (.352, yo - .185), (.354, yo - .10), (.352, yo - .02), (.342, yo + .002), (.32, yo + .010), (.285, yo + .010), (.255, yo + .002), (.241, yo - .012)], 'pneu', cx, c)
-        tourne('Voile ' + q, [(.0, yo - .055), (.20, yo - .06), (.226, yo - .045), (.232, yo - .02)], 'jante', cx, c)
-        tourne('Cerclage ' + q, [(.226, yo - .022), (.232, yo - .006), (.241, yo - .003), (.246, yo - .010)], 'alu', cx, c)
+        tourne('Pneu ' + q, [(.262, yo - .20), (.33, yo - .205), (.350, yo - .19), (.354, yo - .165), (.354, yo - .10), (.3535, yo - .035), (.349, yo - .010), (.340, yo + .003), (.322, yo + .009), (.300, yo + .010), (.280, yo + .006), (.268, yo - .001), (.262, yo - .012)], 'pneu', cx, c)
+        tourne('Voile ' + q, [(.0, yo - .075), (.20, yo - .085), (.245, yo - .07), (.254, yo - .03)], 'jante', cx, c)
+        tourne('Cerclage ' + q, [(.249, yo - .030), (.253, yo - .008), (.260, yo - .004), (.267, yo - .009)], 'alu', cx, c)
         tourne('Moyeu ' + q, [(.0, yo - .012), (.026, yo - .012), (.034, yo - .02), (.036, yo - .05)], 'laque', cx, c, 24)
-        def branches(nom, forme, m, y0, ep):
+        def branches(nom, forme, m, y0, ep, miroir=(1, -1), pente=.022):
             vv = []; ff = []
             for k in range(5):
-                for mi_ in (1, -1):
+                for mi_ in miroir:
                     a = math.radians(90 + 72 * k); b0 = len(vv); n = len(forme)
                     for y in (y0, y0 - ep):
-                        for u, w in forme: w *= mi_; vv.append(Vector((cx + u * math.cos(a) - w * math.sin(a), c * (y - .018 * (1 - u / .235)), RR + u * math.sin(a) + w * math.cos(a))))
+                        for u, w in forme: w *= mi_; vv.append(Vector((cx + u * math.cos(a) - w * math.sin(a), c * (y - pente * (1 - u / .255)), RR + u * math.sin(a) + w * math.cos(a))))
                     ff.append(tuple(range(b0, b0 + n)) if mi_ * c < 0 else tuple(range(b0 + n - 1, b0 - 1, -1)))
-                    for i in range(n): s = (b0 + i, b0 + (i + 1) % n, b0 + n + (i + 1) % n, b0 + n + i); ff.append(s[::-1] if mi_ * c < 0 else s)
+                    for i in range(n): t_ = (b0 + i, b0 + (i + 1) % n, b0 + n + (i + 1) % n, b0 + n + i); ff.append(t_[::-1] if mi_ * c < 0 else t_)
             objet(nom + q, vv, ff, m, False)
-        branches('Branches ', [(.030, .004), (.032, .016), (.12, .030), (.228, .078), (.230, .050), (.13, .008)], 'alu', yo - .008, .03)
-        branches('Lames ', [(.13, .040), (.226, .100), (.222, .118), (.17, .080)], 'jante', yo - .014, .02)
+        branches('Pales ', [(.028, 0), (.030, .020), (.10, .030), (.252, .072), (.256, 0)], 'laque', yo - .014, .03)      # large branche noire
+        branches('Arêtes ', [(.036, .003), (.036, .0075), (.250, .0135), (.251, .0085)], 'alu', yo - .011, .006)             # filet clair double
+        branches('Facettes ', [(.150, .046), (.248, .076), (.238, .128), (.205, .108)], 'alu', yo - .008, .026)              # facettes diamantées
+        for k_ in range(3): branches(f'Stries {k_} ', [(.160 + k_ * .022, .047 + k_ * .007), (.166 + k_ * .022, .049 + k_ * .007), (.213 + k_ * .009, .1125 + k_ * .0055), (.207 + k_ * .009, .1095 + k_ * .0055)], 'jante', yo - .0065, .004)
+# ---------- Habitacle, vu à travers les vitres ----------
+def boite(nom, x0, x1, y0, y1, z0, z1, m, haut=0., bis=.02, sub=1):  # haut : recul du dessus (dossier incliné)
+    return bloc(nom, [(x, y, z) for x, y, z in [(x1, y0, z0), (x1 - haut, y0, z1), (x1, y1, z0), (x1 - haut, y1, z1), (x0, y0, z0), (x0 - haut, y0, z1), (x0, y1, z0), (x0 - haut, y1, z1)]], CUBE, m, sub, bis)
+boite('Planche de bord', .52, .98, -.74, .74, .80, 1.035, 'cuir', .06, .03); boite('Plancher', -1.9, 1.0, -.78, .78, .36, .40, 'cuir', 0, 0, 0)
+boite('Console', -.30, .55, -.13, .13, .40, .72, 'cuir', 0, .03)
+boite('Écran compteurs', .565, .58, .22, .54, 1.00, 1.115, 'ecran', .02, .003, 0); boite('Écran central', .50, .515, -.10, .10, .86, 1.10, 'ecran', .04, .003, 0)
+for c in (1, -1):
+    boite(f'Assise {c}', -.42, .10, c * .37 - .24, c * .37 + .24, .52, .68, 'tissu', 0, .05); boite(f'Dossier {c}', -.52, -.38, c * .37 - .23, c * .37 + .23, .64, 1.16, 'tissu', .16, .05); boite(f'Tête {c}', -.72, -.61, c * .37 - .125, c * .37 + .125, 1.19, 1.345, 'cuir', .03, .035)
+    boite(f'Tête arrière {c}', -1.52, -1.43, c * .42 - .12, c * .42 + .12, 1.10, 1.21, 'cuir', .02, .03)
+boite('Banquette', -1.25, -.72, -.66, .66, .50, .66, 'tissu', 0, .05); boite('Dossier arrière', -1.38, -1.24, -.66, .66, .62, 1.09, 'tissu', .12, .05)
+boite('Tablette', -1.95, -1.46, -.66, .66, 1.00, 1.02, 'cuir', 0, 0, 0)
+cv = [Vector((.40 - .10 * math.sin(a), .37 + .185 * math.cos(a), .965 + .160 * math.sin(a))) for a in np.linspace(0, 2 * math.pi, 41)]
+tube('Volant', cv, .015, 'cuir', 8, 1); boite('Moyeu volant', .40, .45, .29, .45, .90, 1.02, 'cuir', .06, .02)
 # Dessous
 objet('Dessous', [(1.9, .75, .2), (1.9, -.75, .2), (-1.9, -.75, .22), (-1.9, .75, .22)], [(0, 1, 2, 3)], 'joint', False)
 # ---------- Assemblage par matière (moins d'objets à dessiner), la trappe reste à part ----------
@@ -262,6 +314,6 @@ if len(sys.argv) > 2:
     for p, e, t_ in (((3, 4, 5), 500, 4), ((-4, -3, 5), 400, 4), ((0, 0, 6), 300, 5)):
         l = bpy.data.lights.new('l', 'AREA'); l.energy = e; l.size = t_; lo = bpy.data.objects.new('l', l); lo.location = p; lo.rotation_euler = (Vector((0, 0, .6)) - Vector(p)).to_track_quat('-Z', 'Y').to_euler(); SC.collection.objects.link(lo)
     ca = bpy.data.cameras.new('c'); ca.lens = 60; co = bpy.data.objects.new('c', ca); SC.collection.objects.link(co); SC.camera = co
-    SC.render.engine = 'CYCLES'; SC.cycles.samples = 24; SC.cycles.use_denoising = True; SC.render.resolution_x, SC.render.resolution_y = 760, 430
+    SC.render.engine = 'CYCLES'; SC.cycles.samples = 20; SC.cycles.use_denoising = True; SC.render.resolution_x, SC.render.resolution_y = 760, 430
     for i, p in enumerate([(6.2, -4.6, 1.7), (0, -8.2, 1.2), (-6.2, 4.6, 1.8), (8, 0, 1.2)]):
         co.location = p; co.rotation_euler = (Vector((0, 0, .72)) - Vector(p)).to_track_quat('-Z', 'Y').to_euler(); SC.render.filepath = f'{OUT}/r{i}.png'; bpy.ops.render.render(write_still=True)

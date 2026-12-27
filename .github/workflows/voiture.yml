@@ -1,0 +1,25 @@
+# Relevé de la voiture toutes les 30 minutes, chiffré, dans la branche « liaison » (un seul commit, sans historique).
+# Inactif tant que la variable SMARTCAR_CLIENT_ID n'existe pas.
+name: Voiture
+on:
+  schedule: [{ cron: '11,41 * * * *' }]
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: { group: voiture, cancel-in-progress: false }
+jobs:
+  lire:
+    if: vars.SMARTCAR_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: node outils/voiture.mjs "$RUNNER_TEMP/voiture.json"
+        env:
+          SMARTCAR_CLIENT_ID: ${{ vars.SMARTCAR_CLIENT_ID }}
+          SMARTCAR_CLIENT_SECRET: ${{ secrets.SMARTCAR_CLIENT_SECRET }}
+          CLE_LIAISON: ${{ secrets.CLE_LIAISON }}
+      - run: |
+          git config user.name github-actions; git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git checkout -q --orphan liaison; git rm -rfq --cached .
+          cp "$RUNNER_TEMP/voiture.json" voiture.json; git add -f voiture.json
+          git commit -qm "Relevé chiffré"; git push -qf origin liaison

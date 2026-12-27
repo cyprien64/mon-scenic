@@ -13,12 +13,21 @@ export const POINTS = {
   roues: { p: P(-1.39, -.90, .36), vue: P(-3, -4.8, 1) },
   pneus: { p: P(1.39, .90, .36), vue: P(3, 4.8, 1) },
 };
+// Studio photo : pièce sombre et grands panneaux lumineux, pour dessiner les lignes d'une carrosserie noire
+function studio() {
+  const sc = new T.Scene(), g = new T.PlaneGeometry(1, 1); sc.background = new T.Color(0x6f7a86);
+  const panneau = (c, force, x, y, z, l, h) => { const o = new T.Mesh(g, new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(force), side: 2 })); o.position.set(x, y, z); o.scale.set(l, h, 1); o.lookAt(0, .8, 0); sc.add(o); };
+  panneau(0xffffff, 6, .01, 8, 0, 9, 1.6); panneau(0xeaf3ff, 3, 0, 6, 6.5, 11, 1.1); panneau(0xeaf3ff, 3, 0, 6, -6.5, 11, 1.1);
+  panneau(0xffffff, 5, 0, 3.4, 10, 14, 1.7); panneau(0xffffff, 5, 0, 3.4, -10, 14, 1.7);
+  panneau(0xf2f7ff, 5, 10, 3, 2, 7, 1.8); panneau(0xf2f7ff, 4.5, -10, 3, -2, 7, 1.8); panneau(0x59626c, .5, 0, -3, .01, 24, 24);
+  return sc;
+}
 export async function monter(z, { choisi, calme }) {
   const rendu = new T.WebGLRenderer({ antialias: true, alpha: true }); // lève une erreur si la 3D n'est pas disponible
   rendu.setPixelRatio(Math.min(2, devicePixelRatio)); rendu.toneMapping = T.ACESFilmicToneMapping; rendu.toneMappingExposure = 1.15;
   const sc = new T.Scene(), cam = new T.PerspectiveCamera(32, 1, .1, 60), pm = new T.PMREMGenerator(rendu);
-  sc.environment = pm.fromScene(new T.RoomEnvironment(), .03).texture; sc.environmentIntensity = .5;
-  const sol = new T.DirectionalLight(0xffffff, 2.2); sol.position.set(3, 7, 4); sc.add(sol);
+  sc.environment = pm.fromScene(studio(), .012).texture; sc.environmentIntensity = 1.1;
+  const sol = new T.DirectionalLight(0xffffff, 1.2); sol.position.set(3, 7, 4); sc.add(sol);
   // Ombre peinte sous la voiture : même rendu sur tous les téléphones
   const toile = document.createElement('canvas'); toile.width = 256; toile.height = 128; const x = toile.getContext('2d'); x.scale(2, 1);
   const d = x.createRadialGradient(64, 64, 8, 64, 64, 64); d.addColorStop(0, '#000c'); d.addColorStop(.62, '#0008'); d.addColorStop(1, '#0000'); x.fillStyle = d; x.fillRect(0, 0, 128, 128);
@@ -57,6 +66,7 @@ export async function monter(z, { choisi, calme }) {
   auto.traverse(o => {
     if (!o.isMesh) return;
     const m = o.material.name;
+    if (o.material.transparent) { o.material.depthWrite = false; o.renderOrder = m === 'Vitre' ? 2 : 3; } // on voit l'habitacle à travers
     if (/^Feu/.test(m)) { feux.push(o.material); o.material.jour = o.material.emissiveIntensity; }
     if (m === 'Trappe') { trappe = o; o.material.emissive = new T.Color(0x2f8bff); o.material.emissiveIntensity = 0; }
   });
@@ -64,6 +74,6 @@ export async function monter(z, { choisi, calme }) {
   return {
     fini,
     vers(id) { ctl.autoRotate = false; but = (id === 'dessus' ? P(-.02, 0, 8.6) : id ? POINTS[id].vue : P(5, -4.3, 1.7)).clone(); if (trappe) { trappe.allume = id === 'trappe'; if (!trappe.allume) trappe.material.emissiveIntensity = 0; } points.forEach(x => x.b.setAttribute('aria-pressed', x.b.dataset.point === id)); },
-    nuit(n) { sc.environmentIntensity = n ? .3 : .5; sol.intensity = n ? .5 : 2.2; for (const m of feux) m.emissiveIntensity = m.jour * (n ? 3.5 : 1); },
+    nuit(n) { sc.environmentIntensity = n ? .45 : 1.1; sol.intensity = n ? .3 : 1.2; for (const m of feux) m.emissiveIntensity = m.jour * (n ? 3.5 : 1); },
   };
 }
