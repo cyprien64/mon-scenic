@@ -15,7 +15,10 @@ jobs:
       - uses: actions/checkout@v5
       - run: node --test tests/calc.test.mjs tests/donnees.test.mjs
       - name: Rassembler les bornes
-        run: python3 outils/bornes.py "$PWD/data"
+        # Un push reprend les bornes en ligne ; la nuit ou à la main (à faire si bornes.py change), on refait tout.
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ] && bash outils/reprendre.sh "https://cyprien64.github.io/mon-scenic/data" "$PWD/data"; then exit 0; fi
+          rm -rf data; python3 outils/bornes.py "$PWD/data"
       - name: Préparer le site
         run: mkdir ../site && cp -R index.html 404.html sw.js manifest.webmanifest .nojekyll css js lib icons img data ../site/ && mkdir ../site/3d && cp 3d/voiture.glb 3d/voiture.usdz ../site/3d/ && mv ../site _site
       - uses: actions/upload-pages-artifact@v3

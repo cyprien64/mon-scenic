@@ -8,7 +8,7 @@ Compagnon non officiel du Renault Scenic E-Tech Grande Autonomie : vue d'ensembl
 - `js/sources.js` : sources de données de la voiture. Une source = un objet avec `lire()` ; une panne n'efface jamais la saisie manuelle.
 - Adresses en `#/dashboard`, `#/trajet`, `#/recharge`, `#/statistiques`, `#/bornes`, `#/vehicule`, `#/parametres` ; `404.html` redirige les mêmes sans `#`.
 - Pas de compilation : pour essayer en local, `python3 -m http.server` dans ce dossier.
-- `outils/bornes.py` : rassemble et dédoublonne les bornes. `.github/workflows/site.yml` le lance chaque nuit et publie le site ; `data/` n'est jamais enregistré dans le dépôt.
+- `outils/bornes.py` : rassemble et dédoublonne les bornes. `.github/workflows/site.yml` le lance chaque nuit et publie le site ; un simple `push` reprend les bornes déjà en ligne (`outils/reprendre.sh`) ; `data/` n'est jamais enregistré dans le dépôt.
 - `3d/voiture.py` : construit la maquette (Blender), faite pour ce site, pas un fichier Renault. `js/voiture3d.js` l'affiche avec three.js (MIT, `lib/three/`).
 - Tests : `node --test tests/*.test.mjs` puis `uv run --with playwright python tests/ui.py` (services simulés).
 - Après un changement de fichier : augmenter `V` dans `sw.js`.
