@@ -1,0 +1,275 @@
+// Calculs purs (aucun accès au réseau ni à la page) : testés par tests/calc.test.mjs
+
+// Puissance de charge rapide à la borne (kW) tous les 10 % de batterie.
+// 87 kWh : lecture de courbes publiées. 89 kWh : estimée pour retrouver les 28 min annoncées (15-80 %).
+const COURBE_87 = [95, 140, 148, 140, 127, 107, 87, 67, 52, 32, 8];
+const COURBE_89 = [100, 150, 150, 150, 150, 145, 125, 115, 75, 45, 9];
+
+export const VERSIONS = {
+  v24: { nom: '87 kWh, 7 kW (2024)', cap: 87, ac: 7.4, wltp: 625, v2l: false, courbe: COURBE_87 },
+  v25: { nom: '87 kWh, 11 kW (2025)', cap: 87, ac: 11, wltp: 625, v2l: true, courbe: COURBE_87 },
+  v26: { nom: '89 kWh, 11 kW (fin 2026)', cap: 89, ac: 11, wltp: 642, v2l: true, courbe: COURBE_89 },
+};
+
+export const PRISES = {
+  p23: { nom: 'Prise classique', kw: 2.3 },
+  p37: { nom: 'Prise renforcée', kw: 3.7 },
+  p74: { nom: 'Borne 7,4 kW', kw: 7.4 },
+  p11: { nom: 'Borne 11 kW', kw: 11 },
+  p22: { nom: 'Borne 22 kW', kw: 22 },
+};
+
+export const REND_AC = 0.88;
+export const REND_DC = 0.95;
+export const MIN = 60000;
+export const borne = (x, a, b) => Math.min(b, Math.max(a, x));
+
+export function voiture(reglages) {
+  const v = VERSIONS[reglages.version] || VERSIONS.v25;
+  return { ...v, ac: reglages.ac22 ? 22 : v.ac };
+}
+
+// ---------- Consommation ----------
+// Modèle physique (air + pneus + chauffage), calé sur des essais : ~15 à 90, ~19 à 110, ~24 kWh/100 km à 130 km/h.
+export function conso(v, o = {}) {
+  const { temp = 20, charge = 100, pluie = false, coffre = false, vent = 0, calage = 1 } = o;
+  const masse = 1900 + charge;
+  const vms = v / 3.6, air = Math.max(0, vms + vent);
+  const rho = 1.204 * 293 / (273 + temp);
+  const aero = 0.5 * rho * 0.74 * (coffre ? 1.25 : 1) * air * air;
+  const pneus = masse * 9.81 * 0.0095 * (1 + 0.007 * Math.max(0, 20 - temp)) * (pluie ? 1.2 : 1);
+  const arrets = v < 60 ? 144 * (60 - v) / 25 : 0; // démarrages et freinages en ville, en newtons
+  const confort = 0.5 + 0.08 * Math.max(0, 20 - temp) + 0.07 * Math.max(0, temp - 25); // kW
+  const whKm = (aero + pneus + Math.min(arrets, 170)) / 3.6 / 0.9 + confort * 1000 / Math.max(v, 10);
+  return whKm / 10 * calage; // kWh/100 km
+}
+export const ALLURES = { ville: 40, route: 80, voie: 110, auto: 130 };
+export const autonomie = (cap, soc, c) => Math.max(0, cap * soc / 100 / c * 100);
+
+// ---------- Recharge rapide ----------
+export function puissanceDC(courbe, soc, max = 150, froid = 1) {
+  const i = borne(Math.floor(soc / 10), 0, 9), f = soc / 10 - i;
+  return Math.min(max, (courbe[i] + (courbe[i + 1] - courbe[i]) * f) * froid);
+}
+// Minutes cumulées pour aller de 0 à s %
+export function cumulDC(car, max = 150, froid = 1) {
+  const c = [0];
+  for (let s = 0; s < 100; s++) c.push(c[s] + car.cap / 100 / (puissanceDC(car.courbe, s + 0.5, max, froid) * REND_DC) * 60);
+  return c;
+}
+export function minutesDC(car, a, b, max, froid) {
+  if (b <= a) return 0;
+  const c = cumulDC(car, max, froid);
+  return c[Math.round(b)] - c[Math.round(a)];
+}
+
+// ---------- Prix de l'électricité à la maison ----------
+const enMin = h => { const [a, b] = h.split(':').map(Number); return a * 60 + b; };
+export function dansPlage(date, plages) {
+  const m = date.getHours() * 60 + date.getMinutes();
+  return plages.some(([d, f]) => { const a = enMin(d), b = enMin(f); return a <= b ? m >= a && m < b : m >= a || m < b; });
+}
+export const jourLocal = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export function prixMaison(tarif, tempo = {}) {
+  return date => {
+    if (tarif.contrat === 'base') return tarif.base;
+    if (tarif.contrat === 'tempo') { // la couleur change à 6 h, heures creuses 22 h - 6 h
+      const code = tempo[jourLocal(new Date(+date - 6 * 3600e3))] || 1;
+      const t = tarif.tempo[code - 1] || tarif.tempo[0];
+      return dansPlage(date, [['22:00', '06:00']]) ? t[0] : t[1];
+    }
+    return dansPlage(date, tarif.plages) ? tarif.hc : tarif.hp;
+  };
+}
+
+// ---------- Plan de recharge à la maison ----------
+// Une seule plage continue, car la voiture se programme avec une heure de début.
+export function planMaison({ car, maintenant, depart, soc, cible, kw, prix, eco = true }) {
+  const p = Math.min(kw, car.ac);
+  const besoin = Math.max(0, cible - soc) / 100 * car.cap / REND_AC; // kWh pris au compteur
+  const duree = besoin / p * 60 * MIN;
+  const t0 = +maintenant, fin = +depart, pas = 5 * MIN;
+  if (fin <= t0) return { erreur: 'Le départ doit être dans le futur.' };
+  if (!besoin) return { rien: true, soc };
+  const possible = Math.min(duree, fin - t0);
+  const cout = debut => {
+    let c = 0;
+    for (let t = debut; t < debut + possible; t += pas) c += prix(new Date(t)) * p * Math.min(pas, debut + possible - t) / 3600e3;
+    return c;
+  };
+  let debut = t0, euros = cout(t0);
+  const immediat = euros;
+  if (eco) for (let t = Math.ceil(t0 / pas) * pas; t + possible <= fin; t += pas) {
+    const c = cout(t);
+    if (c < euros - 1e-6) { euros = c; debut = t; }
+  }
+  return {
+    debut: new Date(debut), fin: new Date(debut + possible), minutes: possible / MIN, kw: p, kwh: p * possible / 3600e3,
+    euros, economie: immediat - euros, assez: duree <= fin - t0,
+    socFin: Math.min(cible, soc + p * possible / 3600e3 * REND_AC / car.cap * 100),
+  };
+}
+
+// Semaine : chaque soir, faut-il brancher pour rouler demain sans passer sous la réserve ?
+export function planSemaine({ car, soc, kms, consoMoy, reserve = 20, plafond = 80 }) {
+  const jours = [];
+  for (let i = 0; i < kms.length; i++) {
+    const pct = kms[i] * consoMoy / car.cap;
+    const matin = soc;
+    let branche = null;
+    if (soc - pct < reserve) {
+      const cible = borne(Math.ceil(Math.max(plafond, pct + reserve)), plafond, 100);
+      if (cible > soc) { branche = { de: soc, a: cible }; soc = cible; }
+    }
+    const fin = soc - pct;
+    jours.push({ km: kms[i], matin, branche, depart: soc, fin: Math.max(0, fin), borneEnRoute: fin < Math.min(reserve, 10) });
+    soc = Math.max(0, fin);
+  }
+  return jours;
+}
+
+// ---------- Géométrie ----------
+export function km(a, b) { // [lon, lat]
+  const r = Math.PI / 180, x = (b[0] - a[0]) * r * Math.cos((a[1] + b[1]) / 2 * r), y = (b[1] - a[1]) * r;
+  return Math.hypot(x, y) * 6371;
+}
+export function cap(a, b) {
+  const r = Math.PI / 180;
+  return (Math.atan2((b[0] - a[0]) * Math.cos((a[1] + b[1]) / 2 * r), b[1] - a[1]) / r + 360) % 360;
+}
+
+// Découpe l'itinéraire OSRM en tronçons d'environ 1 km avec vitesse moyenne.
+export function troncons(route) {
+  const pts = route.geometry.coordinates, out = [];
+  let i = 0, cumul = 0;
+  route.legs.forEach((leg, l) => {
+    const { distance, duration } = leg.annotation;
+    let d = 0, t = 0, de = pts[i];
+    distance.forEach((m, k) => {
+      d += m; t += duration[k]; i++;
+      if (d >= 1000 || k === distance.length - 1) {
+        if (d > 0) { cumul += d / 1000; out.push({ leg: l, d: d / 1000, v: t ? d / t * 3.6 : 50, a: de, b: pts[i], km: cumul }); }
+        d = 0; t = 0; de = pts[i];
+      }
+    });
+  });
+  return out;
+}
+
+// Ajoute énergie (% batterie) et temps (min) cumulés. alti : fonction km -> mètres ou null ; meteo : fonction fraction -> {temp, vent, dir}
+export function profil(tr, car, o, meteo = () => ({}), alti = () => null) {
+  const total = tr.length ? tr[tr.length - 1].km : 0;
+  const masse = 1900 + (o.charge ?? 100);
+  let e = 0, t = 0;
+  return tr.map(s => {
+    const w = meteo(total ? s.km / total : 0);
+    // OSRM compte 80 % de la vitesse limite : on retrouve la vitesse réelle hors ville.
+    const libre = s.v >= 60, v = libre ? Math.min(s.v / 0.8, o.vitesse) : s.v;
+    const vent = w.vent ? w.vent * 0.6 * Math.cos((w.dir - cap(s.a, s.b)) * Math.PI / 180) : 0; // 0,6 : vent plus faible au ras du sol
+    let kwh = conso(v, { ...o, temp: o.temp ?? w.temp ?? 15, vent }) * s.d / 100;
+    const h1 = alti(s.km - s.d), h2 = alti(s.km);
+    if (h1 != null && h2 != null) { const j = masse * 9.81 * (h2 - h1) / 3.6e6; kwh += j > 0 ? j / 0.9 : j * 0.8; }
+    e += kwh / car.cap * 100;
+    t += s.d / (libre ? v * 0.93 : v) * 60;
+    return { ...s, e, t };
+  });
+}
+function au(prof, x, c) {
+  if (x <= 0 || !prof.length) return 0;
+  let a = 0, b = prof.length - 1;
+  while (a < b) { const m = (a + b) >> 1; prof[m].km < x ? a = m + 1 : b = m; }
+  return prof[a][c];
+}
+
+// Meilleure suite d'arrêts (temps total minimal). bornes : [{km, kw, n, ecart}]
+export function planArrets(prof, car, bornes, o) {
+  const { soc, minArret = 10, minFin = 15, max = 80, froid = 1, tous = false } = o;
+  const fin = prof[prof.length - 1];
+  const N = [{ km: 0 }, ...[...bornes].sort((a, b) => a.km - b.km), { km: fin.km }];
+  const E = N.map(n => au(prof, n.km, 'e')), T = N.map(n => au(prof, n.km, 't'));
+  const arr = N.map(() => new Float64Array(101).fill(Infinity)), de = N.map(() => new Array(101));
+  const courbes = {};
+  for (let i = 0; i < N.length - 1; i++) {
+    const part = new Float64Array(101).fill(Infinity), src = new Array(101);
+    if (!i) { part[Math.floor(soc)] = 0; }
+    else {
+      const p = Math.min(150, N[i].kw), C = courbes[p] ||= cumulDC(car, p, froid);
+      const frais = 6 + (N[i].n < 4 ? 6 : 0) + 2 * (N[i].ecart || 0);
+      let best = Infinity, ba = 0;
+      for (let b = 0; b <= Math.max(max, 0); b++) {
+        if (best < Infinity) { part[b] = best + C[b] + frais; src[b] = ba; }
+        const x = arr[i][b] - C[b];
+        if (x < best) { best = x; ba = b; }
+      }
+    }
+    const jFin = tous ? i + 1 : N.length - 1;
+    for (let j = i + 1; j <= jFin; j++) {
+      const du = E[j] - E[i], mini = j === N.length - 1 ? minFin : minArret;
+      for (let b = 0; b <= 100; b++) {
+        if (part[b] === Infinity) continue;
+        const s = Math.min(100, Math.floor(b - du + 1e-9));
+        if (s < mini) continue;
+        const t = part[b] + T[j] - T[i];
+        if (t < arr[j][s]) { arr[j][s] = t; de[j][s] = { i, b, a: src[b] }; }
+      }
+    }
+  }
+  const last = N.length - 1;
+  let s = -1;
+  for (let k = 0; k <= 100; k++) if (arr[last][k] < Infinity && (s < 0 || arr[last][k] < arr[last][s])) s = k;
+  if (s < 0) return null;
+  const arrets = [], socFin = s;
+  for (let j = last, d = de[j][s]; d && d.i > 0; d = de[j][s]) {
+    const n = N[d.i], C = courbes[Math.min(150, n.kw)];
+    arrets.unshift({ ...n, arrivee: d.a, depart: d.b, minutes: C[d.b] - C[d.a], kwh: (d.b - d.a) / 100 * car.cap / REND_DC });
+    j = d.i; s = d.a;
+  }
+  const charge = arrets.reduce((x, a) => x + a.minutes, 0);
+  return { arrets, socFin, charge, route: fin.t, total: fin.t + charge + arrets.length * 6 };
+}
+
+// ---------- Bornes (données publiques parfois mal remplies) ----------
+export const vrai = x => /^(true|1|oui)$/i.test(String(x ?? ''));
+export const normKw = p => { p = Number(p) || 0; return p > 1000 ? p / 1000 : p; };
+export function nettoieBornes(lignes) {
+  const m = new Map();
+  for (const l of lignes) {
+    const lat = +l.consolidated_latitude, lon = +l.consolidated_longitude, kw = normKw(l.p);
+    if (!lat || !lon || kw < 1 || kw > 600) continue;
+    const cle = `${lat.toFixed(3)},${lon.toFixed(3)},${(l.nom_enseigne || '').toLowerCase()}`;
+    const x = m.get(cle);
+    if (x) { x.n += l.n; x.kw = Math.max(x.kw, kw); x.ccs ||= vrai(l.prise_type_combo_ccs); x.cb ||= vrai(l.paiement_cb); x.tarif ||= l.tarification; if (l.maj > x.maj) x.maj = l.maj; }
+    else m.set(cle, { lat, lon, kw, n: l.n || 1, ccs: vrai(l.prise_type_combo_ccs), nom: l.nom_station || 'Station', reseau: l.nom_enseigne || l.nom_operateur || '', adresse: l.adresse_station || '', tarif: l.tarification, horaires: l.horaires, cb: vrai(l.paiement_cb), acces: l.condition_acces, maj: l.maj || '' });
+  }
+  return [...m.values()];
+}
+// Place les bornes le long du trajet, garde les 5 meilleures par tranche de 12 km.
+export function surTrajet(bornes, tr, maxEcart = 2.5) {
+  const cases = {};
+  for (const b of bornes) {
+    let best = Infinity, x = 0;
+    for (const s of tr) { const d = km([b.lon, b.lat], s.b); if (d < best) { best = d; x = s.km; } }
+    if (best > maxEcart) continue;
+    (cases[Math.floor(x / 12)] ||= []).push({ ...b, km: x, ecart: best });
+  }
+  const note = b => Math.min(b.kw, 150) / 10 + Math.min(b.n, 8) - 3 * b.ecart;
+  return Object.values(cases).flatMap(l => l.sort((a, b) => note(b) - note(a)).slice(0, 5));
+}
+
+// ---------- Carnet ----------
+export function bilan(charges, r) {
+  const kwh = charges.reduce((s, c) => s + c.kwh, 0), euros = charges.reduce((s, c) => s + c.euros, 0);
+  const tri = [...charges].sort((a, b) => (a.date || '').localeCompare(b.date || '')), od = tri.filter(c => c.odo > 0);
+  const dist = od.length > 1 ? Math.max(0, od[od.length - 1].odo - od[0].odo) : 0;
+  // La première recharge connue a payé les kilomètres d'avant : on ne la compte pas.
+  const apres = od.length > 1 ? tri.slice(tri.indexOf(od[0]) + 1, tri.indexOf(od[od.length - 1]) + 1) : [], eDist = apres.reduce((s, c) => s + c.euros, 0), kDist = apres.reduce((s, c) => s + c.kwh, 0);
+  return {
+    kwh, euros, dist, prixMoyen: kwh ? euros / kwh : 0,
+    euros100: dist ? eDist / dist * 100 : null, conso: dist ? kDist / dist * 100 : null,
+    economie: dist ? dist / 100 * r.essenceL * r.essencePrix - eDist : null,
+  };
+}
+export function calage(trajets) {
+  const l = trajets.slice(-8).map(t => t.conso / conso(ALLURES[t.allure], { temp: t.temp }));
+  return l.length ? borne(l.reduce((a, b) => a + b, 0) / l.length, 0.75, 1.35) : 1;
+}

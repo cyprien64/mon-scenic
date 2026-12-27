@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mon Scenic</title>
+<meta name="description" content="Compagnon non officiel du Renault Scenic E-Tech Grande Autonomie : recharge, trajets, bornes, guide et carnet.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://photon.komoot.io https://api.met.no https://router.project-osrm.org https://data.geopf.fr https://odre.opendatasoft.com https://overpass-api.de https://overpass.kumi.systems https://www.api-couleur-tempo.fr https://data.economie.gouv.fr; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta name="theme-color" content="#3f7fc4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d1626" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mon Scenic">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icone-180.png">
+<link rel="stylesheet" href="lib/leaflet/leaflet.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<a class="saut" href="#ecran">Aller au contenu</a>
+<main id="ecran" tabindex="-1"><noscript>Ce site a besoin de JavaScript.</noscript></main>
+<nav id="onglets" aria-label="Écrans"></nav>
+<div id="avis" role="status" aria-live="polite"></div>
+<dialog id="feuille" aria-labelledby="feuille-titre"></dialog>
+<script src="lib/leaflet/leaflet.js" defer></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
