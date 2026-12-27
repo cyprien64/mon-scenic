@@ -4,7 +4,7 @@ Lancer : python3 outils/bornes.py DOSSIER [fichier.csv]   (bibliothèque standar
 Écrit DOSSIER/rapides.json (charge rapide, Europe de l'Ouest), DOSSIER/zones/LAT_LON.json (tout, France), DOSSIER/infos.json."""
 import csv, json, math, os, sys, time, collections, urllib.request, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
-SORTIE = sys.argv[1]; SITE = os.environ.get('SITE', 'https://cyprien64.github.io/mon-scenic/')
+SORTIE = sys.argv[1]; os.makedirs(SORTIE, exist_ok=True)
 IRVE = 'https://proxy.transport.data.gouv.fr/resource/consolidation-transport-irve-statique'
 OSM = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']
 VOISINS = ['ES', 'PT', 'IT', 'DE', 'CH', 'BE', 'LU', 'NL', 'AT', 'GB', 'AD']
