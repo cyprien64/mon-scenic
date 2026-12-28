@@ -233,6 +233,28 @@ export function planArrets(prof, car, bornes, o) {
   return { arrets, socFin, charge, route: fin.t, total: fin.t + charge + arrets.length * 6 };
 }
 
+// Même calcul avec une pause repas : une borne est imposée vers l'heure voulue, on y charge pendant tout le repas.
+// repas : { vers, duree, marge } en minutes après le départ. Une borne marquée repas est reprise telle quelle (vérification des détours).
+export function planRepas(prof, car, bornes, o, { vers, duree, marge = 60 }) {
+  const l = [...bornes].sort((a, b) => a.km - b.km), max = o.max ?? 80, fixe = l.findIndex(b => b.repas); let top = null;
+  l.forEach((b, i) => {
+    if (fixe >= 0 ? i !== fixe : b.km < 5 || Math.abs(au(prof, b.km, 't') - vers) > marge + 120) return;
+    const k = prof.findIndex(s => s.km >= b.km); if (k < 1 || k > prof.length - 2) return;
+    const x = planArrets(prof.slice(0, k + 1), car, l.slice(0, i), { ...o, minFin: o.minArret ?? 10 }); if (!x) return;
+    const ecart = x.total - vers; if (fixe < 0 && Math.abs(ecart) > marge) return;
+    const { km, e, t } = prof[k], suite = prof.slice(k + 1).map(s => ({ ...s, km: s.km - km, e: s.e - e, t: s.t - t })), apres = l.slice(i + 1).map(s => ({ ...s, km: Math.max(0, s.km - km) }));
+    const C = cumulDC(car, Math.min(150, b.kw), o.froid ?? 1);
+    let d = x.socFin; while (d < max && C[d + 1] - C[x.socFin] <= duree) d++;
+    for (let y; d <= Math.max(max, x.socFin); d++) if ((y = planArrets(suite, car, apres, { ...o, soc: d }))) {
+      const minutes = C[d] - C[x.socFin], pause = Math.max(0, duree - minutes), charge = x.charge + minutes + y.charge, total = x.total + 6 + minutes + pause + y.total;
+      const note = total + 20 * (x.arrets.length + y.arrets.length) /* plutôt manger 20 min plus tôt que s'arrêter deux fois */ + Math.abs(ecart) / 2 + 2 * (b.ecart || 0) + (b.resto === false ? 40 : 0);
+      if (!top || note < top.note) top = { note, socFin: y.socFin, charge, pause, route: prof.at(-1).t, total, arrets: [...x.arrets, { ...b, repas: true, arrivee: x.socFin, depart: d, minutes, pause, kwh: (d - x.socFin) / 100 * car.cap / REND_DC }, ...y.arrets.map(a => ({ ...a, km: a.km + km }))] };
+      break;
+    }
+  });
+  return top;
+}
+
 // ---------- Bornes (données publiques parfois mal remplies) ----------
 export const vrai = x => /^(true|1|oui)$/i.test(String(x ?? ''));
 export const normKw = p => { p = Number(p) || 0; return p > 1000 ? p / 1000 : p; };

@@ -87,6 +87,7 @@ export const VOYAGE = [
   { titre: 'Dans la voiture', points: ['Câble Type 2', 'Câble pour prise classique', 'Badge de recharge et carte bancaire', 'Kit de gonflage', 'Gilet et triangle, accessibles', 'Papiers, permis et assistance', 'Chargeur de téléphone, eau et encas'] },
   { titre: 'Au moment de partir', points: ['Préchauffer ou rafraîchir pendant qu’elle est branchée', 'Bagages lourds au fond du coffre', 'Trappe de charge fermée', 'Noter le kilométrage', 'Envoyer la première borne à la voiture', 'Démarrer le voyage dans le site'] },
   { titre: 'À l’étranger', points: ['Vignettes et zones à faibles émissions du pays', 'Équipement obligatoire du pays', 'Badge ou appli acceptés là-bas', 'Assurance et assistance valables sur place'] },
+  { titre: 'À la montagne', points: ['Pneus hiver marqués 3PMSF, ou chaînes ou chaussettes à neige', 'Chaînes compatibles avec tes pneus, selon la notice', 'Chaînes essayées une fois à la maison', 'Lave-glace antigel, raclette et gants', 'État des cols et des routes'] },
 ];
 
 // Prix indicatifs relevés en décembre 2026, modifiables dans Réglages. abo : par mois.

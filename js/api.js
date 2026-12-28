@@ -142,6 +142,11 @@ export async function bornesOSM(pts, m, kw) {
     return { lat: x.lat ?? x.center.lat, lon: x.lon ?? x.center.lon, kw: p > 1000 ? p / 1000 : p || (kw >= 50 ? 50 : 11), n: parseInt(t['socket:type2_combo'] || t.capacity) || 1, ccs: !!t['socket:type2_combo'], nom: t.name || t.operator || 'Station', reseau: t.brand || t.network || t.operator || '', adresse: '', tarif: t.charge, horaires: t.opening_hours, pay: t['payment:credit_cards'] === 'yes' ? 1 : 0, src: 'osm', maj: '' };
   }).filter(b => b.kw >= kw);
 }
+// Dit, pour chaque borne, s'il y a de quoi manger à moins de 400 m.
+export async function avecRestos(l) {
+  const e = await overpass(`[out:json][timeout:20];(${l.map(b => `nwr[amenity~"^(restaurant|fast_food|cafe)$"](around:400,${b.lat.toFixed(4)},${b.lon.toFixed(4)});`).join('')});out center 400;`);
+  return l.map(b => e.some(x => km([b.lon, b.lat], [x.lon ?? x.center?.lon, x.lat ?? x.center?.lat]) <= .45));
+}
 export async function services({ lat, lon }) {
   const e = await overpass(`[out:json][timeout:20];nwr[~"^(amenity|shop|leisure)$"~"^(toilets|restaurant|fast_food|cafe|supermarket|bakery|playground)$"]${autour([[lon, lat]], 400)};out center 60;`);
   const r = {};

@@ -71,6 +71,24 @@ test('long trajet : arrêts possibles et réserve respectée', () => {
   const f = c.planArrets(prof, v25, p.arrets, { soc: 90, tous: true });
   assert.equal(f.arrets.length, p.arrets.length);
 });
+test('pause repas : une borne à la bonne heure, la charge dure le repas', () => {
+  const prof = c.profil(plat(580), v25, { vitesse: 130, temp: 0 }), o = { soc: 90, minArret: 10, minFin: 15, max: 80 }, r = { vers: 120, duree: 45 };
+  const p = c.planRepas(prof, v25, bornes, o, r), i = p.arrets.findIndex(a => a.repas), a = p.arrets[i];
+  assert.equal(p.arrets.filter(x => x.repas).length, 1);
+  assert.ok(Math.abs(a.minutes + a.pause - 45) < 1 || a.minutes > 45);
+  const avant = p.arrets.slice(0, i).reduce((s, x) => s + x.minutes + 6, 0) + c.au(prof, a.km, 't');
+  entre(avant, 60, 180, 'heure du repas');
+  assert.ok(p.arrets.every(x => x.arrivee >= 10 && x.depart <= 80) && p.socFin >= 15);
+  assert.ok(p.arrets.every((x, j) => !j || x.km > p.arrets[j - 1].km));
+  assert.ok(p.total >= c.planArrets(prof, v25, bornes, o).total);
+  assert.ok(p.arrets.length <= c.planArrets(prof, v25, bornes, o).arrets.length + 1, 'pas de mini-arrêt juste avant le repas');
+  for (const vers of [110, 130, 150]) { const z = c.planRepas(prof, v25, bornes, o, { vers, duree: 45 }); assert.ok(z.arrets.every((x, j) => !j || x.km - z.arrets[j - 1].km > 50), `arrêts trop proches pour ${vers} min`); }
+  const q = c.planRepas(prof, v25, p.arrets, { ...o, tous: true }, r); // vérification avec les mêmes arrêts
+  assert.equal(q.arrets.length, p.arrets.length); assert.ok(q.arrets[i].repas);
+  assert.equal(c.planRepas(prof, v25, [], o, r), null);
+  const sans = c.planRepas(prof, v25, bornes.map(b => ({ ...b, resto: b.km === a.km ? false : true })), o, r);
+  assert.ok(sans.arrets.find(x => x.repas).resto, 'préfère une borne avec restaurant');
+});
 test('relief et vent', () => {
   const o = { vitesse: 130, temp: 15 }, e = (m, a) => c.profil(plat(50), v25, o, m, a).at(-1).e, plat0 = e();
   assert.ok(e(undefined, x => x * 20) > plat0 && e(undefined, x => -x * 10) < plat0);

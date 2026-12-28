@@ -3,14 +3,15 @@ import { LISTES } from '../contenu.js';
 import { periode, resume, echeances } from '../stats.js';
 import { lignes } from './saisie.js';
 import { rappels } from './voyage.js';
+import { htmlGaree } from './arrivee.js';
 
 E.dashboard = {
-  html: () => `${titre('Vue d’ensemble', `${esc(S.vehicule.nom)}, ${n(car().cap)} kWh`, `<button class="doux" data-a="ville">${ico('map-pin')}${S.ville ? esc(S.ville.nom.split(',')[0]) : 'Choisir ma ville'}</button>`)}${bandeau()}<div id="rappels"></div>
+  html: () => `${titre('Vue d’ensemble', `${esc(S.vehicule.nom)}, ${n(car().cap)} kWh`, `<button class="doux" data-a="ville">${ico('map-pin')}${S.ville ? esc(S.ville.nom.split(',')[0]) : 'Choisir ma ville'}</button>`)}${bandeau()}<div id="rappels"></div>${htmlGaree()}
 <section class="bloc heros"><div class="heros-txt"><div class="pile" id="pile"><i></i><input type="range" min="0" max="100" data-k="soc" value="${S.soc}" aria-label="Batterie actuelle en %"></div><div class="heros-chiffres"><div><span class="petit">Batterie</span><div class="geant"><output data-o="soc" data-u="">${n(S.soc)}</output><small>%</small></div><div id="psoc"></div></div><div><span class="petit">Autonomie</span><div class="geant"><span id="km"></span><small>km</small></div><div>${prov('e')}</div></div></div>
 <p class="petit" id="resume"></p><p class="petit">Glisse la pile pour régler le niveau.</p></div>
 <a class="heros-img" href="#/voiture" aria-label="Voir la voiture en 3D"><img src="img/scenic.webp" alt="Renault Scenic E-Tech noir" width="1200" height="560"></a></section>
 <div class="tuiles quatre" id="tuiles"></div>
-<div class="grille"><div class="bloc" id="conseil"></div><div class="bloc"><h2>Noter</h2><div class="rapides"><button data-a="noter-charge">${ico('battery-charging')}Recharge</button><button data-a="noter-trajet">${ico('route')}Trajet</button><button data-a="noter-km">${ico('gauge')}Kilométrage</button><a class="bouton" href="#/trajet">${ico('navigation')}Planifier</a></div><div id="echeance"></div></div>
+<div class="grille"><div class="bloc" id="conseil"></div><div class="bloc"><h2>Noter</h2><div class="rapides"><button data-a="noter-charge">${ico('battery-charging')}Recharge</button><button data-a="noter-trajet">${ico('route')}Trajet</button><button data-a="noter-km">${ico('gauge')}Kilométrage</button><a class="bouton" href="#/trajet">${ico('navigation')}Planifier</a><button class="large" data-a="garer">${ico('map-pin')}Je suis garé ici</button></div><div id="echeance"></div></div>
 <div class="bloc"><div class="entete"><h2>Derniers trajets</h2><a href="#/statistiques">Analyse</a></div><div id="dtrajets"></div></div><div class="bloc"><div class="entete"><h2>Dernières recharges</h2><a href="#/recharge/historique">Tout voir</a></div><div id="dcharges"></div></div>
 <div class="bloc"><h2>Autonomie des prochains jours</h2><div id="jours"></div></div><div class="bloc"><h2>Électricité en France</h2><div id="reseau">${attente('Lecture du réseau')}</div></div></div>
 <div class="bloc raccourcis">${menu('livraison', 'list-checks', 'Jour de la livraison', '', 'faits')}${menu('guide/debut', 'book-open', 'Ta première semaine', 'L’essentiel pour partir serein')}${menu('guide/panne', 'triangle-alert', 'Ça ne marche pas', 'Câble coincé, borne muette, batterie vide')}</div>`,

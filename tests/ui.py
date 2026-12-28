@@ -4,10 +4,12 @@ CAS=0 à 3 ne lance qu'un des quatre affichages (pour les lancer en parallèle).
 import http.server, json, functools, glob, os, sys, threading, datetime as dt
 from urllib.parse import urlsplit, parse_qs
 from playwright.sync_api import sync_playwright
+PARTIE = os.environ.get('PARTIE', '')  # 1 ou 2 : une moitié seulement, pour les lancer en même temps
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SORTIE = sys.argv[1] if len(sys.argv) > 1 else None
 class H(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
+http.server.ThreadingHTTPServer.request_queue_size = 128  # 5 par défaut : une connexion était parfois coupée au premier chargement
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(H, directory=RACINE))
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 URL = f'http://127.0.0.1:{srv.server_port}/'
@@ -86,58 +88,71 @@ with sync_playwright() as p:
         def ou(sel, t): pg.fill(sel, t); pg.click('.liste button')
         pg.goto(URL); pg.wait_for_selector('dialog[open], main h1'); assert pg.locator('dialog[open]').count() == 1, err; cap('bienvenue')
         ou('dialog [data-lieu=ville]', 'Bordeaux'); pg.select_option('dialog [data-k=version]', 'v25'); pg.click('[data-a=pret]')
-        pg.wait_for_selector('#jours .jours'); pg.wait_for_selector('.pastille.c3'); assert 'supposée' not in pg.inner_text('#resume') and pg.url.endswith('#/dashboard'); cap('dashboard')
-        assert pg.evaluate("document.documentElement.dataset.theme") == ('sombre' if theme == 'dark' else 'clair')
-        assert pg.evaluate("[...document.querySelectorAll('.heros-img img')].every(i => i.naturalWidth > 0)"); assert pg.inner_text('#conseil').count('préchauffage') == 1
-        assert pg.locator('#cote' if larg >= 1000 else '#onglets').is_visible() and not pg.locator('#onglets' if larg >= 1000 else '#cote').is_visible()
-        pg.click('[data-a=exemple] >> nth=0'); assert 'Données d’exemple' in pg.inner_text('main') and '€' in pg.inner_text('#tuiles'); cap('dashboard-exemple')
-        aller('statistiques'); assert pg.locator('.toile svg').count() >= 4 and 'NaN' not in pg.inner_text('main'); cap('statistiques')
-        pg.locator('.toile').first.hover(); assert 'kWh' in pg.locator('.bulle >> visible=true').inner_text()
-        for q in ('7j', '30j', '3m', 'libre'): pg.click(f'[data-v="{q}"]'); assert not any(w in pg.inner_text('main') for w in ('NaN', 'undefined', 'Infinity')), q
-        pg.click('[data-v="12m"]'); pg.click('[data-a=fin-exemple]'); assert 'Pas encore de données' in pg.inner_text('main'); assert pg.evaluate("JSON.parse(localStorage['mon-scenic']).charges.length") == 0; cap('statistiques-vide')
-        aller('recharge'); assert 'Temps estimé' in pg.inner_text('#sim'); cap('recharge')
-        pg.locator('[data-k="sim.de"]').fill('20'); pg.locator('[data-k="sim.a"]').fill('80'); pg.fill('[data-k="sim.prix"]', '0.2'); assert '11,86 €' in pg.inner_text('#sim') and pg.locator('[data-a=preset][aria-pressed=true]').count() == 0, pg.inner_text('#sim')
-        pg.click('[data-a=preset][data-v=rapide]'); assert 'min' in pg.inner_text('#sim .grand') and '95' in pg.input_value('[data-k="sim.rendDC"]'); pg.click('[data-choix="sim.dc"][data-v=false]'); assert pg.input_value('[data-k="sim.kw"]') == '7.4'
-        pg.fill('[data-k="sim.kw"]', ''); assert 'Rien à charger' in pg.inner_text('#sim'); pg.click('[data-a=preset][data-v=prise]')
-        aller('charge'); assert pg.url.endswith('#/recharge/maison') and 'NaN' not in pg.inner_text('main'); cap('maison')
-        pg.select_option('[data-k=prise]', 'p23'); pg.locator('[data-k=cible]').fill('100'); pg.locator('[data-k=soc]').fill('5'); assert 'Pas assez de temps' in pg.inner_text('#plan')
-        aller('recharge/semaine'); pg.locator('[data-k^="kms."]').nth(2).fill('600'); assert 'Prévois une borne' in pg.inner_text('#semaine'); pg.check('[data-k="travail.actif"]'); assert 'au travail' in pg.inner_text('#semaine'); pg.locator('[data-a=jour-travail]').nth(5).click(); cap('semaine')
-        aller('recharge/rapide'); assert '37 min' in pg.inner_text('#rapide'), pg.inner_text('#rapide'); cap('rapide')
-        pg.select_option('[data-k="dc.kw"]', '50'); assert '1 h' in pg.inner_text('#rapide .grand') and 'NaN' not in pg.inner_text('main')
         pret = "#strategies button:not([disabled]) >> nth=2"
-        aller('trajet'); cap('trajet-vide'); pg.locator('[data-k="trajet.soc"]').fill('90'); ou('[data-lieu="trajet.de"]', 'Bordeaux'); ou('[data-lieu="trajet.a"]', 'Paris'); pg.click('.plein'); pg.wait_for_selector(pret)
-        t = pg.inner_text('#route'); assert not any(w in t for w in ('NaN', 'undefined', 'Non pris', 'Calcul impossible')), t; cap('trajet')
-        assert pg.locator('.etapes b b').count() == 0; assert '€' in pg.inner_text('.etapes li.stop') and 'libre' in t and 'Comment payer' in t and 'Dénivelé' in t, t
-        pg.click('[data-a=strategie][data-v=eco]'); assert '110 km/h au plus' in pg.inner_text('.hyp') and 'plus économique' in pg.inner_text('.hyp'); pg.click('[data-a=strategie][data-v=arrets]'); assert pg.locator('[data-a=strategie][aria-pressed=true]').get_attribute('data-v') == 'arrets'; pg.click('[data-a=strategie][data-v=rapide]')
-        pg.click('[data-a="vers-voiture"] >> nth=0'); x = pg.inner_text('dialog'); assert 'même compte Google' in x; cap('vers-voiture'); assert 'google.com/maps/search/' in pg.locator('dialog a').first.get_attribute('href'); pg.click('[data-a=fermer]')
-        pg.click('[data-a=arret] >> nth=0'); assert 'Combo' in pg.inner_text('dialog'); pg.click('[data-a=fermer]')
-        pg.click('[data-a=garder-trajet]'); pg.click('[data-a=noter-plan]'); assert pg.is_checked('[name=estime]') and abs(int(pg.input_value('[name=km]')) - 580) < 15, pg.input_value('[name=km]'); pg.click('dialog .plein'); assert pg.evaluate("JSON.parse(localStorage['mon-scenic']).trajets[0].estime") is True; pg.wait_for_selector('.puces button')
-        pg.click('text=Plus de réglages'); pg.fill('[data-k="trajet.temp"]', '-5'); pg.fill('[data-k="trajet.conso"]', '20'); pg.click('.plein'); pg.wait_for_selector(pret); x = pg.evaluate("document.querySelector('.hyp').textContent"); assert 'imposée, 20,0' in x and '-5 °C, choisie' in x, x
-        pg.fill('[data-k="trajet.temp"]', ''); pg.fill('[data-k="trajet.conso"]', '')
-        pg.click('[data-choix="trajet.retour"][data-v=true]'); pg.select_option('[data-k="trajet.reste"]', '14'); pg.click('.plein'); pg.wait_for_selector(pret); x = pg.inner_text('#route'); assert 'aller-retour' in x and pg.locator('.etapes').count() == 2 and 'NaN' not in x and 'undefined' not in x, x; cap('aller-retour')
-        pg.check('[data-k="trajet.cb"]'); pg.click('.plein'); pg.wait_for_selector('text=La carte bancaire suffit pour tout le trajet'); pg.uncheck('[data-k="trajet.cb"]')
-        pg.click('[data-choix="trajet.retour"][data-v=false]'); pg.click('.plein'); pg.wait_for_selector('#route .etapes')
-        pg.click('[data-a=services] >> nth=0'); pg.wait_for_selector('#feuille-corps .rang'); assert 'Chez <i>Léo</i>' in pg.inner_text('dialog'); pg.click('[data-a=fermer]')
-        # Étape, frais, borne de secours
-        pg.click('[data-a=etape]'); ou('dialog [data-lieu="trajet.via"]', 'Poitiers'); pg.click('[data-a=fini-etape]'); pg.click('.plein >> nth=0'); pg.wait_for_selector(pret); x = pg.inner_text('.etapes'); assert 'Poitiers' in x and 'Étape choisie' in x and 'Secours :' in x and 'NaN' not in pg.inner_text('#route'), x
-        pg.fill('[data-k="trajet.peage"]', '60'); avant = pg.inner_text('#frais'); pg.locator('[data-k="trajet.personnes"]').fill('3'); assert 'Par personne' in pg.inner_text('#frais') and 'Par personne' not in avant; cap('trajet-etape')
-        # Voyage : départ, position, borne en panne, recharge suivie, arrivée
-        pg.click('[data-a=demarrer-voyage]'); pg.wait_for_selector('#suivi .grand'); assert 'Bordeaux → Paris' in pg.inner_text('main') and 'NaN' not in pg.inner_text('main'); cap('voyage')
-        pg.click('[data-a=ou-suis-je]'); pg.wait_for_selector('text=/Tu es vers le km/'); k = int(pg.input_value('[data-k="voyage.pos.km"]')); assert 100 < k < 130, k
-        pg.locator('[data-k="voyage.pos.soc"]').fill('45'); x = pg.inner_text('#suivi'); assert 'Par rapport au plan' in x and '−' in x, x; cap('voyage-tendu'); pg.reload(); pg.wait_for_selector('#suivi .grand'); assert pg.input_value('[data-k="voyage.pos.soc"]') == '45'
-        pg.click('[data-a=borne-panne]'); assert 'secours' in pg.inner_text('dialog').lower(); cap('borne-panne'); pg.click('[data-a=eviter-stop]'); pg.wait_for_selector(pret); x = pg.evaluate("document.querySelector('#route').textContent"); assert 'Départ à 45 %' in x.replace('\u202f', ' ').replace('\xa0', ' ') and 'Ma position' in x, x[:900]
-        aller('trajet/route'); pg.locator('[data-k="voyage.pos.soc"]').fill('60'); pg.click('[data-a=charge-voyage]'); pg.wait_for_selector('#direct .grand'); assert '60 %' in pg.inner_text('#direct').replace('\xa0', ' ').replace('\u202f', ' ') and 'Coût à la fin' in pg.inner_text('#direct'), pg.inner_text('#direct'); cap('charge-en-cours')
-        pg.locator('[data-k="enCharge.lu"]').fill('66'); pg.click('[data-a=recaler]'); assert '66 %' in pg.inner_text('#direct .grand').replace('\xa0', ' ').replace('\u202f', ' '); aller('dashboard'); assert 'Recharge en cours' in pg.inner_text('#rappels') and 'Voyage vers Paris' in pg.inner_text('#rappels'); cap('dashboard-rappels')
-        aller('recharge/direct'); pg.locator('[data-k="enCharge.a"]').fill('90'); assert 'Si tu restes' in pg.inner_text('#direct')
-        with pg.expect_download() as d: pg.click('[data-a=rappel-charge]')
-        pg.click('[data-a=debrancher]'); assert pg.input_value('[name=de]') == '60' and pg.input_value('[name=a]') == '66' and float(pg.input_value('[name=kwh]')) > 4; pg.fill('[name=a]', '80'); pg.click('dialog .plein'); pg.wait_for_selector('#suivi .grand'); assert 'passé' in pg.inner_text('#reste') and pg.input_value('[data-k="voyage.pos.soc"]') == '80' and pg.evaluate("JSON.parse(localStorage['mon-scenic']).charges.length") == 1
-        pg.click('[data-a=voyage-arrive]'); assert abs(int(pg.input_value('[name=km]')) - 580) < 15; pg.click('[data-a=finir-sans-noter]'); assert 'Aucun voyage' in pg.inner_text('main') and pg.evaluate("JSON.parse(localStorage['mon-scenic']).trajets.length") == 1
-        aller('trajet/rayon'); assert 'km' in pg.inner_text('#portee .grand') and pg.locator('#carte .leaflet-overlay-pane path').count() == 1; x = pg.inner_text('#portee .grand'); pg.click('[data-choix="rayon.retour"][data-v=true]'); assert pg.inner_text('#portee .grand') != x; cap('rayon')
-        aller('trajet/liste'); pg.check('[data-coche="v0-0"]'); cap('liste'); pg.click('[data-a=vider-liste]'); assert not pg.is_checked('[data-coche="v0-0"]')
-        # Depuis le calcul : une recharge à la maison, puis abandon ; on remet l'historique à zéro pour la suite
-        aller('recharge/calcul'); pg.click('[data-a=demarrer-sim]'); pg.wait_for_selector('#direct .grand'); pg.once('dialog', lambda d: d.accept()); pg.click('[data-a=oublier-charge]'); assert 'Aucune recharge en cours' in pg.inner_text('main')
-        aller('recharge/historique'); pg.once('dialog', lambda d: d.accept()); pg.click('[data-a=effacer]')
-        aller('trajet/prevoir'); pg.click('[data-a=etape]'); ou('[data-lieu="trajet.de"]', 'Bordeaux'); pg.locator('[data-k="trajet.soc"]').fill('90')
+        if PARTIE != '2':  # tableau de bord, recharge, trajets, voyage
+            pg.wait_for_selector('#jours .jours'); pg.wait_for_selector('.pastille.c3'); assert 'supposée' not in pg.inner_text('#resume') and pg.url.endswith('#/dashboard'); cap('dashboard')
+            assert pg.evaluate("document.documentElement.dataset.theme") == ('sombre' if theme == 'dark' else 'clair')
+            assert pg.evaluate("[...document.querySelectorAll('.heros-img img')].every(i => i.naturalWidth > 0)"); assert pg.inner_text('#conseil').count('préchauffage') == 1
+            assert pg.locator('#cote' if larg >= 1000 else '#onglets').is_visible() and not pg.locator('#onglets' if larg >= 1000 else '#cote').is_visible()
+            pg.click('[data-a=exemple] >> nth=0'); assert 'Données d’exemple' in pg.inner_text('main') and '€' in pg.inner_text('#tuiles'); cap('dashboard-exemple')
+            aller('statistiques'); assert pg.locator('.toile svg').count() >= 4 and 'NaN' not in pg.inner_text('main'); cap('statistiques')
+            pg.locator('.toile').first.hover(); assert 'kWh' in pg.locator('.bulle >> visible=true').inner_text()
+            for q in ('7j', '30j', '3m', 'libre'): pg.click(f'[data-v="{q}"]'); assert not any(w in pg.inner_text('main') for w in ('NaN', 'undefined', 'Infinity')), q
+            pg.click('[data-v="12m"]'); pg.click('[data-a=fin-exemple]'); assert 'Pas encore de données' in pg.inner_text('main'); assert pg.evaluate("JSON.parse(localStorage['mon-scenic']).charges.length") == 0; cap('statistiques-vide')
+            aller('recharge'); assert 'Temps estimé' in pg.inner_text('#sim'); cap('recharge')
+            pg.locator('[data-k="sim.de"]').fill('20'); pg.locator('[data-k="sim.a"]').fill('80'); pg.fill('[data-k="sim.prix"]', '0.2'); assert '11,86 €' in pg.inner_text('#sim') and pg.locator('[data-a=preset][aria-pressed=true]').count() == 0, pg.inner_text('#sim')
+            pg.click('[data-a=preset][data-v=rapide]'); assert 'min' in pg.inner_text('#sim .grand') and '95' in pg.input_value('[data-k="sim.rendDC"]'); pg.click('[data-choix="sim.dc"][data-v=false]'); assert pg.input_value('[data-k="sim.kw"]') == '7.4'
+            pg.fill('[data-k="sim.kw"]', ''); assert 'Rien à charger' in pg.inner_text('#sim'); pg.click('[data-a=preset][data-v=prise]')
+            aller('charge'); assert pg.url.endswith('#/recharge/maison') and 'NaN' not in pg.inner_text('main'); cap('maison')
+            pg.select_option('[data-k=prise]', 'p23'); pg.locator('[data-k=cible]').fill('100'); pg.locator('[data-k=soc]').fill('5'); assert 'Pas assez de temps' in pg.inner_text('#plan')
+            aller('recharge/semaine'); pg.locator('[data-k^="kms."]').nth(2).fill('600'); assert 'Prévois une borne' in pg.inner_text('#semaine'); pg.check('[data-k="travail.actif"]'); assert 'au travail' in pg.inner_text('#semaine'); pg.locator('[data-a=jour-travail]').nth(5).click(); cap('semaine')
+            aller('recharge/rapide'); assert '37 min' in pg.inner_text('#rapide'), pg.inner_text('#rapide'); cap('rapide')
+            pg.select_option('[data-k="dc.kw"]', '50'); assert '1 h' in pg.inner_text('#rapide .grand') and 'NaN' not in pg.inner_text('main')
+            aller('trajet'); cap('trajet-vide'); pg.locator('[data-k="trajet.soc"]').fill('90'); ou('[data-lieu="trajet.de"]', 'Bordeaux'); ou('[data-lieu="trajet.a"]', 'Paris'); pg.click('.plein'); pg.wait_for_selector(pret)
+            t = pg.inner_text('#route'); assert not any(w in t for w in ('NaN', 'undefined', 'Non pris', 'Calcul impossible')), t; cap('trajet')
+            assert pg.locator('.etapes b b').count() == 0; assert '€' in pg.inner_text('.etapes li.stop') and 'libre' in t and 'Comment payer' in t and 'Dénivelé' in t, t
+            pg.click('[data-a=strategie][data-v=eco]'); assert '110 km/h au plus' in pg.inner_text('.hyp') and 'plus économique' in pg.inner_text('.hyp'); pg.click('[data-a=strategie][data-v=arrets]'); assert pg.locator('[data-a=strategie][aria-pressed=true]').get_attribute('data-v') == 'arrets'; pg.click('[data-a=strategie][data-v=rapide]')
+            pg.click('[data-a="vers-voiture"] >> nth=0'); x = pg.inner_text('dialog'); assert 'même compte Google' in x; cap('vers-voiture'); assert 'google.com/maps/search/' in pg.locator('dialog a').first.get_attribute('href'); pg.click('[data-a=fermer]')
+            pg.click('[data-a=arret] >> nth=0'); assert 'Combo' in pg.inner_text('dialog'); pg.click('[data-a=fermer]')
+            pg.click('[data-a=garder-trajet]'); pg.click('[data-a=noter-plan]'); assert pg.is_checked('[name=estime]') and abs(int(pg.input_value('[name=km]')) - 580) < 15, pg.input_value('[name=km]'); pg.click('dialog .plein'); assert pg.evaluate("JSON.parse(localStorage['mon-scenic']).trajets[0].estime") is True; pg.wait_for_selector('.puces button')
+            pg.click('text=Plus de réglages'); pg.fill('[data-k="trajet.temp"]', '-5'); pg.fill('[data-k="trajet.conso"]', '20'); pg.click('.plein'); pg.wait_for_selector(pret); x = pg.evaluate("document.querySelector('.hyp').textContent"); assert 'imposée, 20,0' in x and '-5 °C, choisie' in x, x
+            pg.fill('[data-k="trajet.temp"]', ''); pg.fill('[data-k="trajet.conso"]', '')
+            pg.click('[data-choix="trajet.retour"][data-v=true]'); pg.select_option('[data-k="trajet.reste"]', '14'); pg.click('.plein'); pg.wait_for_selector(pret); x = pg.inner_text('#route'); assert 'aller-retour' in x and pg.locator('.etapes').count() == 2 and 'NaN' not in x and 'undefined' not in x, x; cap('aller-retour')
+            pg.check('[data-k="trajet.cb"]'); pg.click('.plein'); pg.wait_for_selector('text=La carte bancaire suffit pour tout le trajet'); pg.uncheck('[data-k="trajet.cb"]')
+            pg.click('[data-choix="trajet.retour"][data-v=false]'); pg.click('.plein'); pg.wait_for_selector('#route .etapes')
+            pg.click('[data-a=services] >> nth=0'); pg.wait_for_selector('#feuille-corps .rang'); assert 'Chez <i>Léo</i>' in pg.inner_text('dialog'); pg.click('[data-a=fermer]')
+            # Étape, frais, borne de secours
+            pg.click('[data-a=etape]'); ou('dialog [data-lieu="trajet.via"]', 'Poitiers'); pg.click('[data-a=fini-etape]'); pg.click('.plein >> nth=0'); pg.wait_for_selector(pret); x = pg.inner_text('.etapes'); assert 'Poitiers' in x and 'Étape choisie' in x and 'Secours :' in x and 'NaN' not in pg.inner_text('#route'), x
+            pg.fill('[data-k="trajet.peage"]', '60'); avant = pg.inner_text('#frais'); pg.locator('[data-k="trajet.personnes"]').fill('3'); assert 'Par personne' in pg.inner_text('#frais') and 'Par personne' not in avant; cap('trajet-etape')
+            # Voyage : départ, position, borne en panne, recharge suivie, arrivée
+            pg.click('[data-a=demarrer-voyage]'); pg.wait_for_selector('#suivi .grand'); assert 'Bordeaux → Paris' in pg.inner_text('main') and 'NaN' not in pg.inner_text('main'); cap('voyage')
+            pg.click('[data-a=ou-suis-je]'); pg.wait_for_selector('text=/Tu es vers le km/'); k = int(pg.input_value('[data-k="voyage.pos.km"]')); assert 100 < k < 130, k
+            pg.locator('[data-k="voyage.pos.soc"]').fill('45'); x = pg.inner_text('#suivi'); assert 'Par rapport au plan' in x and '−' in x, x; cap('voyage-tendu'); pg.reload(); pg.wait_for_selector('#suivi .grand'); assert pg.input_value('[data-k="voyage.pos.soc"]') == '45'
+            pg.click('[data-a=borne-panne]'); assert 'secours' in pg.inner_text('dialog').lower(); cap('borne-panne'); pg.click('[data-a=eviter-stop]'); pg.wait_for_selector(pret); x = pg.evaluate("document.querySelector('#route').textContent"); assert 'Départ à 45 %' in x.replace('\u202f', ' ').replace('\xa0', ' ') and 'Ma position' in x, x[:900]
+            aller('trajet/route'); pg.locator('[data-k="voyage.pos.soc"]').fill('60'); pg.click('[data-a=charge-voyage]'); pg.wait_for_selector('#direct .grand'); assert '60 %' in pg.inner_text('#direct').replace('\xa0', ' ').replace('\u202f', ' ') and 'Coût à la fin' in pg.inner_text('#direct'), pg.inner_text('#direct'); cap('charge-en-cours')
+            pg.locator('[data-k="enCharge.lu"]').fill('66'); pg.click('[data-a=recaler]'); assert '66 %' in pg.inner_text('#direct .grand').replace('\xa0', ' ').replace('\u202f', ' '); aller('dashboard'); assert 'Recharge en cours' in pg.inner_text('#rappels') and 'Voyage vers Paris' in pg.inner_text('#rappels'); cap('dashboard-rappels')
+            aller('recharge/direct'); pg.locator('[data-k="enCharge.a"]').fill('90'); assert 'Si tu restes' in pg.inner_text('#direct')
+            with pg.expect_download() as d: pg.click('[data-a=rappel-charge]')
+            pg.click('[data-a=debrancher]'); assert pg.input_value('[name=de]') == '60' and pg.input_value('[name=a]') == '66' and float(pg.input_value('[name=kwh]')) > 4; pg.fill('[name=a]', '80'); pg.click('dialog .plein'); pg.wait_for_selector('#suivi .grand'); assert 'passé' in pg.inner_text('#reste') and pg.input_value('[data-k="voyage.pos.soc"]') == '80' and pg.evaluate("JSON.parse(localStorage['mon-scenic']).charges.length") == 1
+            pg.click('[data-a=voyage-arrive]'); assert abs(int(pg.input_value('[name=km]')) - 580) < 15; pg.click('[data-a=finir-sans-noter]'); assert 'Aucun voyage' in pg.inner_text('main') and pg.evaluate("JSON.parse(localStorage['mon-scenic']).trajets.length") == 1
+            aller('trajet/rayon'); assert 'km' in pg.inner_text('#portee .grand') and pg.locator('#carte .leaflet-overlay-pane path').count() == 1; x = pg.inner_text('#portee .grand'); pg.click('[data-choix="rayon.retour"][data-v=true]'); assert pg.inner_text('#portee .grand') != x; cap('rayon')
+            aller('trajet/liste'); pg.check('[data-coche="v0-0"]'); cap('liste'); pg.click('[data-a=vider-liste]'); assert not pg.is_checked('[data-coche="v0-0"]')
+            # Depuis le calcul : une recharge à la maison, puis abandon ; on remet l'historique à zéro pour la suite
+            aller('recharge/calcul'); pg.click('[data-a=demarrer-sim]'); pg.wait_for_selector('#direct .grand'); pg.once('dialog', lambda d: d.accept()); pg.click('[data-a=oublier-charge]'); assert 'Aucune recharge en cours' in pg.inner_text('main')
+            aller('recharge/historique'); pg.once('dialog', lambda d: d.accept()); pg.click('[data-a=effacer]')
+        if PARTIE == '1': assert not err, err; c.close(); continue
+        # Pause repas, montagne, recharge à destination, place garée
+        aller('trajet/prevoir'); pg.locator('[data-a=etape]:has-text("Retirer")').count() and pg.click('[data-a=etape]'); ou('[data-lieu="trajet.de"]', 'Paris'); ou('[data-lieu="trajet.a"]', 'Bordeaux'); pg.locator('[data-k="trajet.soc"]').fill('90')
+        demain = (dt.date.today() + dt.timedelta(1)).isoformat(); pg.click('[data-choix="trajet.programme"][data-v=true]'); pg.fill('[data-k="trajet.quand"]', demain + 'T10:00')
+        assert not pg.is_visible('[data-k="trajet.repasH"]'); pg.check('[data-k="trajet.repas"]'); pg.fill('[data-k="trajet.repasH"]', '12:30'); pg.check('[data-k="trajet.montagne"]'); pg.click('.plein >> nth=0'); pg.wait_for_selector(pret)
+        x = pg.inner_text('#route'); assert x.count('Pause repas de') == 1 and '3PMSF' in x and 'au moins 15' in x and 'NaN' not in x and 'undefined' not in x and 'aucun restaurant connu' in x, x
+        h = pg.locator('li.stop', has_text='Pause repas').locator('b').first.inner_text(); assert '11:25' <= h <= '13:35', h
+        pg.click('[data-a=destination]'); pg.wait_for_selector('[data-a=voir-destination]'); x = pg.inner_text('#destination'); assert 'Ville' in x and '%' in x and '08:00' in x and 'IONITY' not in x and 'NaN' not in x, x; cap('repas-destination')
+        pg.click('[data-a=voir-destination] >> nth=0'); assert 'câble Type 2' in pg.inner_text('dialog'); pg.click('[data-a=fermer]')
+        pg.click('[data-choix="trajet.retour"][data-v=true]'); pg.click('.plein >> nth=0'); pg.wait_for_selector(pret); pg.click('[data-a=destination]'); pg.click('[data-a=compter-destination] >> nth=0'); pg.wait_for_selector('text=/Recharge sur place : /'); assert pg.input_value('[data-k="trajet.surPlace"]') != 'non'; pg.wait_for_selector(pret)
+        pg.click('[data-choix="trajet.retour"][data-v=false]'); pg.uncheck('[data-k="trajet.repas"]'); pg.uncheck('[data-k="trajet.montagne"]'); pg.click('[data-choix="trajet.programme"][data-v=false]')
+        aller('dashboard'); pg.click('[data-a=garer]'); pg.fill('[data-k="garee.note"]', 'Niveau -2'); pg.reload(); assert pg.input_value('[data-k="garee.note"]') == 'Niveau -2' and '45.636' in pg.locator('a:has-text("Y aller avec Plans")').get_attribute('href'); cap('garee'); pg.click('[data-a=degarer]'); assert pg.locator('text=Voiture garée').count() == 0
+        aller('trajet/prevoir'); ou('[data-lieu="trajet.a"]', 'Paris'); ou('[data-lieu="trajet.de"]', 'Bordeaux'); pg.locator('[data-k="trajet.soc"]').fill('90')
         panne.add('data'); aller('dashboard'); aller('trajet'); pg.reload(); pg.click('.plein'); pg.wait_for_selector('.etapes'); panne.add('odre.opendatasoft.com'); aller('dashboard'); aller('trajet'); pg.reload(); pg.click('.plein'); pg.wait_for_selector('text=Pas de solution sûre'); assert 'une partie des bornes' in pg.inner_text('#route')
         panne.add('router.project-osrm.org'); pg.reload(); pg.click('.plein'); pg.wait_for_selector('text=Calcul impossible'); panne.clear(); pg.reload()
         aller('bornes'); pg.click('[data-a=borne-ville]'); pg.wait_for_selector('[data-a=station]'); x = pg.inner_text('#stations'); assert '2 stations' in x and '0,50' not in x and 'Tesla' not in x and 'NaN' not in x and '1 occupé' in x, x; cap('bornes')

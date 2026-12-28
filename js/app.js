@@ -14,8 +14,8 @@ nav.bienvenue = () => {
   ouvrir('Bienvenue', `<p>Deux réponses et tout est réglé. Tu pourras changer plus tard.</p>${formVoiture()}<p class="petit">Le premier chiffre est la batterie, le second la recharge lente. La 87 kWh est passée de 7 à 11 kW en avril 2025, la 89 kWh se commande depuis septembre 2026. En cas de doute, demande au vendeur.</p>${lieu('ville', 'Ma ville, pour la météo')}${formTarif()}<button class="plein" data-a="pret">Commencer</button>`);
   champsTarif();
 };
-function position() {
-  return new Promise((ok, non) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => ok({ nom: 'Ma position', lat: p.coords.latitude, lon: p.coords.longitude }), e => non(new Error(e.code === 1 ? 'Position refusée : autorise-la dans les réglages du navigateur.' : 'Position introuvable.')), { timeout: 12000, maximumAge: 60000 }) : non(new Error('Position non disponible.')));
+function position(precis = false) {
+  return new Promise((ok, non) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => ok({ nom: 'Ma position', lat: p.coords.latitude, lon: p.coords.longitude, prec: p.coords.accuracy }), e => non(new Error(e.code === 1 ? 'Position refusée : autorise-la dans les réglages du navigateur.' : 'Position introuvable.')), { timeout: 12000, maximumAge: precis ? 0 : 60000, enableHighAccuracy: precis }) : non(new Error('Position non disponible.')));
 }
 function poserLieu(k, l) {
   if (k === 'borne') return autourDe(l);

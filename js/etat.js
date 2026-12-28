@@ -7,7 +7,7 @@ export const CLE = 'mon-scenic', SCHEMA = 3;
 export const DEFAUT = {
   schema: SCHEMA, maj: '', pret: false, version: 'v25', ac22: false, soc: 60, cible: 80, prise: 'p74', heureDepart: '08:00', eco: true, ville: null, theme: 'auto', uconso: 'kwh100',
   tarif: { contrat: 'hphc', base: 0.2001, hp: 0.2142, hc: 0.1589, plages: [['23:00', '07:00']], tempo: [[0.1356, 0.1654], [0.1536, 0.1921], [0.1615, 0.7295]] },
-  trajet: { de: null, a: null, soc: 90, vitesse: 130, charge: 150, minArret: 10, minFin: 15, max: 80, pluie: false, coffre: false, prep: true, programme: false, quand: '', via: null, peage: '', personnes: 1, retour: false, reste: 24, surPlace: 'non', cb: false, strategie: 'rapide', conduite: 'normale', temp: '', conso: '' },
+  trajet: { de: null, a: null, soc: 90, vitesse: 130, charge: 150, minArret: 10, minFin: 15, max: 80, pluie: false, coffre: false, prep: true, programme: false, quand: '', via: null, peage: '', personnes: 1, repas: false, repasH: '12:30', repasMin: 45, montagne: false, retour: false, reste: 24, surPlace: 'non', cb: false, strategie: 'rapide', conduite: 'normale', temp: '', conso: '' },
   kms: [20, 40, 40, 40, 40, 40, 80] /* dimanche d'abord */, allure: 'route', dc: { de: 15, a: 80, kw: 150, prix: 0.59 },
   travail: { actif: false, prise: 'p74', heures: 7, prix: 0, jours: [1, 2, 3, 4, 5] },
   sim: { de: 20, a: 80, lieu: 'maison', dc: false, kw: 7.4, prix: 0.1589, rendAC: 88, rendDC: 95, moyenne: '' },
@@ -16,7 +16,7 @@ export const DEFAUT = {
   vehicule: { nom: 'Renault Scenic E-Tech', finition: 'Techno, noir', cap: '', circulation: '', consoRef: '', pneus: '', pAv: '', pAr: '', saison: 'ete' },
   stats: { p: '12m', de: '', a: '' },
   reseaux: RESEAUX, favoris: [], habituels: [], charges: [], trajets: [], entretien: [], pneus: [], notes: [],
-  avis: [], voyage: {}, enCharge: {}, rayon: { reserve: 10, allure: 'route', retour: false },
+  avis: [], voyage: {}, enCharge: {}, garee: {}, rayon: { reserve: 10, allure: 'route', retour: false },
   releves: {}, supprimes: {},
 };
 export const LISTES_DATEES = ['charges', 'trajets', 'entretien', 'pneus', 'notes', 'habituels', 'avis'];
@@ -87,6 +87,9 @@ export function charger(x) {
   parmi(s.stats, 'p', ['7j', '30j', '3m', '12m', 'libre']); parmi(s.travail, 'prise', Object.keys(C.PRISES)); parmi(s.vehicule, 'saison', ['ete', 'hiver', '4s']);
   s.travail.jours = s.travail.jours.filter(j => Number.isInteger(j) && j >= 0 && j < 7);
   if (!C.VERSIONS[s.version]) s.version = 'v25';
+  s.garee = lieuOk(s.garee) && dateOk(s.garee.date) ? { lat: s.garee.lat, lon: s.garee.lon, prec: +s.garee.prec || 0, date: s.garee.date, note: txt(s.garee.note, 80) } : {};
+  if (!/^\d\d:\d\d$/.test(s.trajet.repasH)) s.trajet.repasH = '12:30';
+  s.trajet.repasMin = C.borne(s.trajet.repasMin, 20, 120);
   if (!/^\d\d:\d\d$/.test(s.heureDepart)) s.heureDepart = '08:00';
   if (!C.PRISES[s.prise]) s.prise = 'p74';
   if (!C.ALLURES[s.allure]) s.allure = 'route';
