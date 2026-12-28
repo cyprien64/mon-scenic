@@ -366,9 +366,10 @@ export function bilan(charges, r) {
     economie: dist ? dist / 100 * r.essenceL * r.essencePrix - eDist : null,
   };
 }
-export function calage(trajets) {
-  const l = trajets.filter(t => t.conso > 0 && !t.estime).slice(-8).map(t => t.conso / conso(ALLURES[t.allure], { temp: t.temp }));
-  return l.length ? borne(l.reduce((a, b) => a + b, 0) / l.length, 0.75, 1.35) : 1;
+export function calage(trajets) { // 8 derniers trajets, selon leur distance ; 30 km de conduite moyenne amortissent les tout premiers
+  const l = trajets.filter(t => t.conso > 0 && !t.estime).sort((a, b) => (a.date || '').localeCompare(b.date || '')).slice(-8).map(t => [t.conso / conso(ALLURES[t.allure], { temp: t.temp }), borne(t.km || 30, 1, 200)]);
+  const p = l.reduce((s, x) => s + x[1], 30);
+  return l.length ? borne((l.reduce((s, x) => s + x[0] * x[1], 30)) / p, 0.75, 1.35) : 1;
 }
 
 // ---------- Stratégies de trajet ----------

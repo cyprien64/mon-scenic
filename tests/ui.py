@@ -181,18 +181,25 @@ with sync_playwright() as p:
         aller('guide'); pg.fill('#cherche', 'cable'); assert 'Ça ne marche pas' in pg.inner_text('#sujets')
         aller('carnet'); assert pg.url.endswith('#/recharge/historique')
         for k, o in ((50, 13000), (40, 13200)):
-            pg.click('[data-a=noter-charge] >> nth=0'); pg.fill('[name=kwh]', str(k)); pg.fill('[name=euros]', '8'); pg.fill('[name=odo]', str(o)); pg.fill('[name=lieu]', '<img src=x onerror=alert(1)>'); pg.click('dialog .plein')
+            pg.click('[data-a=noter-charge] >> nth=0'); pg.fill('[name=kwh]', str(k)); pg.fill('[name=euros]', '8'); pg.fill('[name=odo]', str(o)); pg.click('dialog summary'); pg.fill('[name=lieu]', '<img src=x onerror=alert(1)>'); pg.click('dialog .plein')
         pg.click('[data-a=noter-charge] >> nth=0'); pg.fill('[name=euros]', '5'); pg.click('dialog .plein'); assert pg.locator('dialog[open]').count() == 1; pg.fill('[name=de]', '20'); pg.fill('[name=a]', '80'); pg.click('dialog .plein'); assert '59,3 kWh' in pg.inner_text('#histo'), pg.inner_text('#histo'); cap('historique')
         pg.click('[data-a=modifier] >> nth=0'); pg.fill('[name=euros]', '6'); pg.click('dialog .plein'); assert pg.locator('[data-a=effacer]').count() == 3 and '6,00 €' in pg.inner_text('#histo')
         pg.once('dialog', lambda d: d.accept()); pg.click('[data-a=effacer] >> nth=0'); assert pg.locator('[data-a=effacer]').count() == 2
-        aller('dashboard'); pg.click('[data-a=noter-trajet] >> nth=0'); pg.fill('[name=conso]', '20'); pg.fill('[name=km]', '80'); pg.click('dialog .plein'); assert '13' in pg.inner_text('#tuiles')
+        n0 = pg.evaluate("JSON.parse(localStorage['mon-scenic']).charges.length")
+        pg.click('[data-a=noter-charge] >> nth=0'); cap('saisie-recharge'); pg.select_option('[name=ou]', 'borne'); pg.fill('[name=de]', '20'); pg.fill('[name=a]', '80'); pg.click('dialog .plein'); assert pg.locator('dialog[open]').count() == 1, 'borne sans prix acceptée'
+        pg.select_option('[name=ou]', 'maison'); pg.click('dialog .plein'); ch = pg.evaluate("JSON.parse(localStorage['mon-scenic']).charges.at(-1)"); assert 5 < ch['euros'] < 15, ch
+        pg.once('dialog', lambda d: d.accept()); pg.click('[data-a=effacer] >> nth=0'); assert pg.evaluate("JSON.parse(localStorage['mon-scenic']).charges.length") == n0
+        aller('dashboard'); assert '0 sur 5' in pg.inner_text('#apprend'), pg.inner_text('#apprend'); cap('apprend')
+        pg.click('[data-a=noter-trajet] >> nth=0'); cap('saisie-trajet'); pg.evaluate("document.querySelector('[name=temp]').value = -4"); assert pg.evaluate("document.querySelector('dialog form').checkValidity()"), 'gel refusé'; pg.evaluate("document.querySelector('[name=temp]').value = 3"); pg.fill('[name=conso]', '20'); pg.fill('[name=km]', '80'); pg.click('dialog .plein'); assert '13' in pg.inner_text('#tuiles')
+        assert '1 sur 5' in pg.inner_text('#apprend')
+        aller('parametres'); x = pg.inner_text('main'); assert 'Ce que tu utilises' in x and ' fois' in x, x; cap('usage')
         aller('statistiques'); x = pg.inner_text('main'); assert '4,00 €' in x and 'essence' in x and '20,0' in x and 'NaN' not in x, x; cap('statistiques-reel')
         aller('vehicule/entretien'); pg.fill('[data-k="revision.date"]', '2026-12-20'); assert '2027' in pg.inner_text('#ech'); pg.click('[data-a=noter-entretien]'); pg.fill('[name=euros]', '45'); pg.click('dialog .plein'); assert '45,00 €' in pg.inner_text('main'); cap('entretien')
         aller('vehicule/pneus'); pg.fill('[data-k="vehicule.pAv"]', '2.5'); pg.click('[data-a=noter-pneus]'); pg.fill('[name=av]', '2.1'); pg.click('dialog .plein'); assert 'il manque 0,4' in pg.inner_text('#etat-pneus'); cap('pneus')
         aller('vehicule/notes'); pg.click('[data-a=noter-note]'); pg.fill('[name=texte]', '<b>code</b>'); pg.click('dialog .plein'); assert '<b>code</b>' in pg.inner_text('#notes')
         aller('parametres'); pg.click('[data-choix=theme][data-v=clair]'); assert pg.evaluate("document.documentElement.dataset.theme") == 'clair'; pg.click('[data-choix=theme][data-v=sombre]'); assert pg.evaluate("getComputedStyle(document.body).backgroundColor") == 'rgb(11, 15, 20)'; pg.click('[data-choix=theme][data-v=auto]'); pg.click('[data-choix=uconso][data-v=kmkwh]'); aller('dashboard'); assert '5,0 km/kWh' in pg.inner_text('#tuiles'), pg.inner_text('#tuiles'); aller('parametres'); pg.click('[data-choix=uconso][data-v=kwh100]')
         with pg.expect_download() as d: pg.click('[data-a=exporter]')
-        f = d.value.path(); s = json.load(open(f)); assert len(s['charges']) == 2
+        f = d.value.path(); s = json.load(open(f)); assert len(s['charges']) == 2 and 'usage' not in open(f).read()
         s['charges'] = s['charges'][:1] + [{'id': 'mac1', 'maj': '2026-12-27', 'date': '2026-12-01', 'kwh': 12, 'euros': 3}]; g = str(f) + '.json'; json.dump(s, open(g, 'w'))
         with pg.expect_file_chooser() as fc: pg.click('[data-a=importer]')
         fc.value.set_files(g); pg.wait_for_selector('[data-a=reunir]'); cap('importer'); pg.click('[data-a=reunir]'); pg.wait_for_selector('text=réunies'); aller('recharge/historique'); assert pg.locator('[data-a=effacer]').count() == 3

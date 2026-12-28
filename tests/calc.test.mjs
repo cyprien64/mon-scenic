@@ -129,3 +129,11 @@ test('coût et durée d’une charge publique', () => {
   const ac = c.charge({ ...st, ccs: false, kw: 22, tarif: '' }, v, 20, 80, r); assert.equal(ac.kw, 11); assert.ok(!ac.sur && ac.minutes > 300 && ac.minutes < 340);
   assert.equal(c.charge(st, v, 80, 20, r).minutes, 0);
 });
+
+test('réglage sur la conduite : amorti au début, pondéré par la distance', () => {
+  const t = (km, f, x = {}) => ({ km, allure: 'route', temp: 15, conso: c.conso(c.ALLURES.route, { temp: 15 }) * f, ...x });
+  assert.ok(c.calage([t(5, 1.3)]) < 1.06, 'un petit trajet ne change presque rien');
+  assert.ok(Math.abs(c.calage([t(150, 1.2), t(150, 1.2), t(150, 1.2)]) - 1.2) < 0.02);
+  assert.ok(c.calage([t(200, 1.1), t(5, 1.3)]) < 1.12);
+  assert.equal(c.calage([t(100, 1.3, { estime: true })]), 1);
+});

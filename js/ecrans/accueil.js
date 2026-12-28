@@ -3,6 +3,7 @@ import { LISTES } from '../contenu.js';
 import { periode, resume, echeances } from '../stats.js';
 import { lignes } from './saisie.js';
 import { rappels } from './voyage.js';
+import { htmlApprend } from './apprend.js';
 import { htmlGaree } from './arrivee.js';
 
 E.dashboard = {
@@ -11,12 +12,13 @@ E.dashboard = {
 <p class="petit" id="resume"></p><p class="petit">Glisse la pile pour régler le niveau.</p></div>
 <a class="heros-img" href="#/voiture" aria-label="Voir la voiture en 3D"><img src="img/scenic.webp" alt="Renault Scenic E-Tech noir" width="1200" height="560"></a></section>
 <div class="tuiles quatre" id="tuiles"></div>
+<div class="bloc" id="apprend" hidden></div>
 <div class="grille"><div class="bloc" id="conseil"></div><div class="bloc"><h2>Noter</h2><div class="rapides"><button data-a="noter-charge">${ico('battery-charging')}Recharge</button><button data-a="noter-trajet">${ico('route')}Trajet</button><button data-a="noter-km">${ico('gauge')}Kilométrage</button><a class="bouton" href="#/trajet">${ico('navigation')}Planifier</a><button class="large" data-a="garer">${ico('map-pin')}Je suis garé ici</button></div><div id="echeance"></div></div>
 <div class="bloc"><div class="entete"><h2>Derniers trajets</h2><a href="#/statistiques">Analyse</a></div><div id="dtrajets"></div></div><div class="bloc"><div class="entete"><h2>Dernières recharges</h2><a href="#/recharge/historique">Tout voir</a></div><div id="dcharges"></div></div>
 <div class="bloc"><h2>Autonomie des prochains jours</h2><div id="jours"></div></div><div class="bloc"><h2>Électricité en France</h2><div id="reseau">${attente('Lecture du réseau')}</div></div></div>
 <div class="bloc raccourcis">${menu('livraison', 'list-checks', 'Jour de la livraison', '', 'faits')}${menu('guide/debut', 'book-open', 'Ta première semaine', 'L’essentiel pour partir serein')}${menu('guide/panne', 'triangle-alert', 'Ça ne marche pas', 'Câble coincé, borne muette, batterie vide')}</div>`,
   maj() {
-    $('#rappels').innerHTML = rappels();
+    $('#rappels').innerHTML = rappels(); $('#apprend').innerHTML = htmlApprend(); $('#apprend').hidden = !$('#apprend').innerHTML;
     const t = tempIci(), v = car(), a = x => C.autonomie(v.cap, S.soc, C.conso(C.ALLURES[x], { temp: t, calage: cal() }));
     $('#km').textContent = n(a('route')); $('#psoc').innerHTML = provReleve('soc');
     $('#pile').className = `pile ${S.soc <= 15 ? 'bas' : ''}`; $('#pile i').style.width = S.soc + '%';

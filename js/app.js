@@ -1,4 +1,5 @@
 // Navigation, événements communs et démarrage.
+import { compter } from './ecrans/apprend.js';
 import { $, A, C, D, E, S, T, actions, avis, chargerDirect, ecran, ecrire, esc, feuille, garder, ico, lieu, lire, n, nav, ouvrir, perdu, premiere, recharger, remplacer } from './noyau.js';
 import { synchroniser } from './sources.js';
 import './ecrans/accueil.js';
@@ -97,7 +98,7 @@ function afficher() {
   nav.nom = nom; nav.arg = arg;
   nav.carte?.remove(); nav.carte = null; nav.v3d?.fini(); nav.v3d = null;
   ecran.innerHTML = E[nom].html(arg); ecran.dataset.e = nom;
-  menus(nom);
+  menus(nom); compter();
   document.title = `${$('h1')?.textContent || 'Accueil'} – Mon Scenic`;
   majEcran();
   const ong = $('nav.choix [aria-current]'); if (ong) ong.parentNode.scrollLeft = ong.offsetLeft - ong.parentNode.offsetLeft - 40;
