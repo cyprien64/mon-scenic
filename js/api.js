@@ -55,6 +55,12 @@ export async function detours(bornes, tr) {
   return out;
 }
 
+// Distance et durée par la route d'un départ vers plusieurs lieux, en une seule demande.
+export async function distances(de, l) {
+  const d = await json(`https://router.project-osrm.org/table/v1/driving/${[de, ...l].map(p => `${(+p.lon).toFixed(4)},${(+p.lat).toFixed(4)}`).join(';')}?sources=0&annotations=distance,duration`, { duree: 600 });
+  return l.map((_, i) => ({ km: (d.distances[0][i + 1] ?? NaN) / 1000, min: (d.durations[0][i + 1] ?? NaN) / 60 }));
+}
+
 // Relief IGN, un point tous les ~4 km. null hors de France.
 export async function relief(tr) {
   const total = tr[tr.length - 1].km, pas = Math.max(4, total / 140), pts = [{ km: 0, p: tr[0].a }];

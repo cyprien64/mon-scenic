@@ -103,6 +103,19 @@ export function charger(x) {
   return s;
 }
 
+// Un trajet dans un lien, pour passer d'un appareil à l'autre. Tout est après le # : rien n'est envoyé au serveur du site.
+const PARTAGES = ['de', 'a', 'via', 'vitesse', 'charge', 'minArret', 'minFin', 'max', 'soc', 'pluie', 'coffre', 'programme', 'quand', 'retour', 'reste', 'surPlace', 'conduite', 'strategie', 'repas', 'repasH', 'repasMin', 'montagne'];
+export const lienTrajet = t => encodeURIComponent(JSON.stringify(Object.fromEntries(PARTAGES.filter(k => JSON.stringify(t[k]) !== JSON.stringify(DEFAUT.trajet[k])).map(k => [k, t[k]]))));
+export function lireLien(x) { // null si le lien est abîmé ; les valeurs passent par le même contrôle que la mémoire
+  try {
+    const o = JSON.parse(decodeURIComponent(x)); if (!lieuOk(o.de) || !lieuOk(o.a)) return null;
+    const t = charger({ schema: SCHEMA, trajet: Object.fromEntries(PARTAGES.filter(k => Object.hasOwn(o, k)).map(k => [k, o[k]])) }).trajet;
+    for (const [k, a, b] of [['vitesse', 90, 130], ['charge', 50, 500], ['minArret', 5, 30], ['minFin', 5, 60], ['max', 60, 100]]) t[k] = C.borne(t[k], a, b);
+    for (const l of [t.de, t.a, t.via]) if (l) l.nom = l.nom.slice(0, 120);
+    return Object.fromEntries(PARTAGES.map(k => [k, t[k]]));
+  } catch { return null; }
+}
+
 // Réunit deux copies (iPhone et Mac) : aucune ligne perdue, aucune en double, une suppression reste une suppression.
 export function fusionner(a, b) {
   a = charger(a); b = charger(b);

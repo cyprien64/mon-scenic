@@ -1,5 +1,5 @@
 // Statistiques : fonctions pures sur les recharges, trajets et kilométrages notés.
-import { bilan, jourLocal, REND_AC } from './calc.js';
+import { bilan, jourLocal, REND_AC, REND_DC } from './calc.js';
 
 const J = 864e5, d = s => new Date(s + 'T12:00'), plus = (s, n) => { const x = d(s); x.setDate(x.getDate() + n); return jourLocal(x); };
 export function periode({ p, de, a }, auj = jourLocal(new Date())) {
@@ -54,6 +54,21 @@ export function parTranche(j, p, reglages) { return tranches(p).map(t => ({ ...t
 export function parRoute(trajets) {
   return [['ville', 'Ville', ['ville']], ['route', 'Route', ['route']], ['auto', 'Autoroute', ['voie', 'auto']]].map(([k, nom, l]) => { const t = trajets.filter(x => l.includes(x.allure) && x.conso > 0 && !x.estime); return { k, nom, conso: consoTrajets(t), nb: t.length, km: somme(t, x => x.km || 0) }; });
 }
+// Capacité estimée d'après les recharges notées avec leur niveau de départ et d'arrivée. Il en faut 3 d'au moins 30 %.
+export function sante(charges, neuve) {
+  const l = charges.filter(c => c.de != null && c.a - c.de >= 30 && c.kwh > 0 && (c.ou !== 'borne' || c.minutes > 0)) /* sans durée, on ignore si la borne était rapide */.map(c => {
+    const dc = c.ou === 'borne' && c.kwh / (c.minutes / 60) > 23; // plus de 23 kW : borne rapide
+    return { date: c.date, dc, cap: c.kwh * (dc ? REND_DC : REND_AC) / (c.a - c.de) * 100 };
+  }).filter(x => x.cap > neuve * .5 && x.cap < neuve * 1.3).sort((a, b) => a.date.localeCompare(b.date)).slice(-12);
+  if (l.length < 3) return { nb: l.length };
+  const t = l.map(x => x.cap).sort((a, b) => a - b), m = t.length >> 1, cap = t.length % 2 ? t[m] : (t[m - 1] + t[m]) / 2;
+  return { nb: l.length, cap, pct: cap / neuve * 100, bas: t[Math.floor(t.length / 4)], haut: t[Math.ceil(t.length * 3 / 4) - 1] };
+}
+// Habitudes de recharge, en part des recharges notées avec leurs niveaux.
+export function habitudes(charges) {
+  const l = charges.filter(c => c.de != null && c.a != null), part = f => l.length ? l.filter(f).length / l.length * 100 : 0, e = charges.reduce((s, c) => s + c.kwh, 0);
+  return { nb: l.length, pleines: part(c => c.a >= 95), basses: part(c => c.de < 10), dehors: e ? charges.filter(c => c.ou === 'borne').reduce((s, c) => s + c.kwh, 0) / e * 100 : 0 };
+}
 // Échéances d'après la mise en circulation et la dernière révision.
 export function echeances({ circulation, revision, km }, auj = jourLocal(new Date())) {
   const r = [], an = (s, n) => { const x = d(s); x.setFullYear(x.getFullYear() + n); return jourLocal(x); };
@@ -69,7 +84,7 @@ export function exemple(auj = jourLocal(new Date())) {
     const allure = k === 0 ? 'auto' : k % 2 ? 'route' : 'ville', km = { auto: 310, route: 95, ville: 34 }[allure], conso = +({ auto: 22.8, route: 16.4, ville: 14.6 }[allure] + Math.max(0, 15 - temp) * .22 + (i % 5) * .15).toFixed(1);
     odo += km + 130; j.trajets.push({ id: 'x' + i, date, allure, km, conso, temp, minutes: Math.round(km / { auto: 1.75, route: 1.1, ville: .5 }[allure]), de: 'Maison', a: { auto: 'Vacances', route: 'Famille', ville: 'Courses' }[allure] });
     const ou = k === 0 ? 'borne' : k % 3 === 1 ? 'travail' : 'maison', kwh = { borne: 52, travail: 28, maison: 41 }[ou] + i % 4;
-    j.charges.push({ id: 'y' + i, date, kwh, euros: +(kwh * { borne: .55, travail: .1, maison: .16 }[ou]).toFixed(2), odo, ou, lieu: { borne: 'Aire d’autoroute', travail: 'Travail', maison: 'Maison' }[ou], de: 25, a: ou === 'travail' ? 53 : 80, minutes: { borne: 34, travail: 240, maison: 330 }[ou] });
+    j.charges.push({ id: 'y' + i, date, kwh, euros: +(kwh * { borne: .55, travail: .1, maison: .16 }[ou]).toFixed(2), odo, ou, lieu: { borne: 'Aire d’autoroute', travail: 'Travail', maison: 'Maison' }[ou], de: 25, a: 25 + Math.round(kwh * (ou === 'borne' ? REND_DC : REND_AC) / .87), minutes: { borne: 34, travail: 240, maison: 330 }[ou] });
   }
   j.entretien.push({ id: 'z1', date: plus(auj, -150), type: 'Pneus', km: 9800, euros: 90, note: 'Permutation' });
   j.releves.km = { v: odo + 40, date: d(auj).toISOString(), type: 'e', source: 'Exemple' };

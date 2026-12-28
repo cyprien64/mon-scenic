@@ -25,7 +25,9 @@ def osrm(chemin):
         legs.append({'distance': n * 1000, 'duration': n * 34.6, 'annotation': {'distance': [1000] * n, 'duration': [34.6] * n}})
     return {'code': 'Ok', 'routes': [{'distance': sum(l['distance'] for l in legs), 'duration': sum(l['duration'] for l in legs), 'geometry': {'coordinates': co}, 'legs': legs}]}
 def table(chemin):
-    n = len(chemin.split('/')[-1].split(';')) // 3  # n points avant, n bornes, n points après
+    k = len(chemin.split('/')[-1].split(';'))
+    if k % 3: return {'code': 'Ok', 'distances': [[0] + [(20 + 12 * i) * 1000 for i in range(k - 1)]], 'durations': [[0] + [(15 + 9 * i) * 60 for i in range(k - 1)]]}  # idées de sorties
+    n = k // 3  # n points avant, n bornes, n points après
     return {'code': 'Ok', 'distances': [[6100] * (2 * n) for _ in range(2 * n)]}
 def met():
     t0 = dt.datetime.now(dt.timezone.utc).replace(minute=0, second=0, microsecond=0)
@@ -141,6 +143,17 @@ with sync_playwright() as p:
             aller('recharge/calcul'); pg.click('[data-a=demarrer-sim]'); pg.wait_for_selector('#direct .grand'); pg.once('dialog', lambda d: d.accept()); pg.click('[data-a=oublier-charge]'); assert 'Aucune recharge en cours' in pg.inner_text('main')
             aller('recharge/historique'); pg.once('dialog', lambda d: d.accept()); pg.click('[data-a=effacer]')
         if PARTIE == '1': assert not err, err; c.close(); continue
+        # Recherche, idées de sorties, heure de départ, lien entre appareils, santé de la batterie
+        aller('chercher'); assert pg.locator('#trouve a').count() > 25; pg.fill('#cherche', 'peage'); assert 'Partager les frais' in pg.inner_text('#trouve') and pg.locator('#trouve a').count() < 6; pg.fill('#cherche', 'ou garé'); assert 'garé' in pg.inner_text('#trouve') or 'Rien' in pg.inner_text('#trouve'); pg.fill('#cherche', 'zzz'); assert 'Rien trouvé' in pg.inner_text('#trouve'); pg.fill('#cherche', 'cable'); cap('recherche')
+        aller('plus'); assert 'Rechercher' in pg.inner_text('main')
+        aller('trajet/rayon'); pg.wait_for_selector('[data-a=idee]'); x = pg.inner_text('#idees'); assert 'Arcachon' in x and 'aller-retour sans recharger' in x and 'NaN' not in x, x; pg.click('[data-a=meteo-idees]'); pg.wait_for_selector('#idees >> text=/3 °C/ >> nth=0'); cap('idees'); pg.click('[data-a=genre-idees][data-v=montagne]'); assert 'Arcachon' not in pg.inner_text('#idees') and 'Annecy' in pg.inner_text('#idees')
+        pg.click('[data-a=idee] >> nth=0'); pg.wait_for_selector('text=Calculer mon trajet'); assert pg.input_value('[data-lieu="trajet.a"]') == 'Annecy' and pg.input_value('[data-lieu="trajet.de"]').startswith('Bordeaux')
+        ou('[data-lieu="trajet.a"]', 'Paris'); pg.locator('[data-k="trajet.soc"]').fill('90'); pg.click('.plein >> nth=0'); pg.wait_for_selector(pret); pg.click('[data-a=heures]'); pg.wait_for_selector('[data-a=choisir-heure]'); x = pg.inner_text('#heures'); assert pg.locator('[data-a=choisir-heure]').count() == 13 and 'change très peu' in x and 'NaN' not in x and 'recharge à prévoir' not in x, x; cap('heures'); pg.emulate_media(media='print'); SORTIE and pg.wait_for_timeout(150); SORTIE and pg.screenshot(path=f'{SORTIE}/{larg}-{theme}-papier.png', full_page=True); assert pg.is_visible('.etapes') and not pg.is_visible('#carte') and not pg.is_visible('[data-a=calculer]'); pg.emulate_media(media='screen')
+        pg.click('[data-a=choisir-heure] >> nth=3'); pg.wait_for_selector(pret); assert pg.input_value('[data-k="trajet.quand"]').endswith(':00')
+        pg.evaluate("navigator.share = undefined; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.copie = t; } } })"); pg.click('[data-a=lien-trajet]'); lienT = pg.evaluate('window.copie'); assert '#/ouvrir/' in lienT and '?' not in lienT
+        pg.click('[data-choix="trajet.programme"][data-v=false]'); ou('[data-lieu="trajet.a"]', 'Bordeaux'); pg.goto(lienT); pg.wait_for_selector('text=Trajet reçu'); assert pg.input_value('[data-lieu="trajet.a"]').startswith('Paris') and pg.url.endswith('#/trajet/prevoir'); pg.goto(URL + '#/ouvrir/abime'); pg.wait_for_selector('text=Ce lien de trajet est abîmé'); assert pg.input_value('[data-lieu="trajet.a"]').startswith('Paris')
+        pg.click('[data-choix="trajet.programme"][data-v=false]')
+        aller('vehicule/batterie'); assert 'Encore 3 recharges' in pg.inner_text('#sante'); aller('dashboard'); pg.click('[data-a=exemple] >> nth=0'); aller('vehicule/batterie'); assert '8' == pg.inner_text('#sante .grand')[0] and 'NaN' not in pg.inner_text('main'); cap('batterie'); aller('statistiques'); pg.click('[data-a=fin-exemple]')
         # Pause repas, montagne, recharge à destination, place garée
         aller('trajet/prevoir'); pg.locator('[data-a=etape]:has-text("Retirer")').count() and pg.click('[data-a=etape]'); ou('[data-lieu="trajet.de"]', 'Paris'); ou('[data-lieu="trajet.a"]', 'Bordeaux'); pg.locator('[data-k="trajet.soc"]').fill('90')
         demain = (dt.date.today() + dt.timedelta(1)).isoformat(); pg.click('[data-choix="trajet.programme"][data-v=true]'); pg.fill('[data-k="trajet.quand"]', demain + 'T10:00')

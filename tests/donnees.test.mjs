@@ -66,3 +66,21 @@ test('périodes et échéances', () => {
   assert.deepEqual(St.periode({ p: 'libre', de: '2026-05-01', a: '2026-04-01' }), { debut: '2026-04-01', fin: '2026-05-01' }); assert.equal(St.tranches({ debut: '2026-01-01', fin: '2026-12-27' }).length, 12); assert.equal(St.tranches({ debut: '2026-01-01', fin: '2026-01-07' }).length, 7);
   const e = St.echeances({ circulation: '2026-06-01', revision: { date: '2026-06-01', km: 10 }, km: 25000 }, '2027-05-01'); assert.equal(e[0].nom, 'Révision'); assert.equal(e[0].jours, 31); assert.equal(e[0].reste, 5010); assert.equal(e.find(x => /technique/.test(x.nom)).date, '2030-06-01');
 });
+
+test('santé de la batterie : médiane, bornes rapides reconnues, trop peu de mesures', async () => {
+  const { sante, habitudes } = await import('../js/stats.js');
+  const m = (a, kwh, x = {}) => ({ date: `2026-0${a}-10`, de: 20, a: 80, kwh, ou: 'maison', ...x });
+  const l = [m(1, 60 / 100 * 85 / .88), m(2, 60 / 100 * 85 / .88), m(3, 60 / 100 * 85 / .95, { ou: 'borne', minutes: 35 }), m(4, 5), m(5, 60, { de: 70 }), m(6, 50, { ou: 'borne' })];
+  const s = sante(l, 87); assert.equal(s.nb, 3); assert.ok(Math.abs(s.cap - 85) < .01 && s.pct < 100);
+  assert.deepEqual(sante(l.slice(0, 2), 87), { nb: 2 }); assert.equal(sante([], 87).nb, 0);
+  const h = habitudes([m(1, 40, { a: 100 }), m(2, 40, { de: 5 }), m(3, 20, { ou: 'borne' })]);
+  assert.ok(Math.abs(h.pleines - 100 / 3) < .1 && Math.abs(h.basses - 100 / 3) < .1 && h.dehors === 20);
+});
+test('lien de trajet : aller et retour, valeurs hors limites et liens abîmés', async () => {
+  const T = await import('../js/etat.js'), t = { ...structuredClone(T.DEFAUT.trajet), de: { nom: 'Bègles / « été »', lat: 44.8, lon: -.5 }, a: { nom: 'Paris', lat: 48.8, lon: 2.3 }, vitesse: 110, repas: true, repasH: '13:00' };
+  const r = T.lireLien(T.lienTrajet(t)); assert.deepEqual(r.de, t.de); assert.equal(r.vitesse, 110); assert.equal(r.repasH, '13:00'); assert.equal(r.via, null); assert.ok(!('peage' in r));
+  assert.ok(!T.lienTrajet(t).includes('/'));
+  const x = o => T.lireLien(encodeURIComponent(JSON.stringify({ de: t.de, a: t.a, ...o })));
+  assert.equal(x({ vitesse: 900 }).vitesse, 130); assert.equal(x({ vitesse: 'zut' }).vitesse, 130); assert.equal(x({ soc: -5 }).soc, 10); assert.equal(x({ conduite: 'pirate' }).conduite, 'normale');
+  for (const k of ['', '%', 'null', '{}', encodeURIComponent('{"de":1,"a":2}')]) assert.equal(T.lireLien(k), null);
+});

@@ -4,6 +4,8 @@ import { tracer } from '../graphes.js';
 import { avisDe, detail, dispo, etatTexte, lireDirect, tesla, versVoiture } from './bornes.js';
 import { saisir } from './saisie.js';
 import { secours } from '../voyage.js';
+import { lienTrajet } from '../etat.js';
+import { apresIdees, comparerHeures, htmlHeures, htmlIdees, majIdees } from './idees.js';
 import { chercherDestination, htmlDestination } from './arrivee.js';
 import { apresRayon, apresRoute, demarrerVoyage, htmlListe, htmlRayon, htmlRoute, majRayon, majRoute } from './voyage.js';
 
@@ -12,9 +14,9 @@ const PARTIES = { prevoir: 'Préparer', route: 'En route', rayon: 'Jusqu’où',
 let depuis = null; // calcul relancé en route
 nav.recalculer = x => { depuis = x; Object.assign(S.trajet, { de: x.de, a: x.a, via: x.via, retour: false, programme: false }); garder(); document.querySelector('dialog[open]')?.close(); location.hash = '#/trajet/prevoir'; };
 E.trajet = {
-  html(p) { p = nav.arg = Object.hasOwn(PARTIES, p || '') ? p : S.voyage.debut ? 'route' : 'prevoir'; return `${titre('Trajets', 'Tes arrêts de recharge, avec le vent, le froid et le relief.')}${onglets('trajet', PARTIES, p)}${{ prevoir: htmlPrevoir, route: htmlRoute, rayon: htmlRayon, liste: htmlListe }[p]()}`; },
-  maj() { ({ prevoir: majPrevoir, route: majRoute, rayon: majRayon })[nav.arg]?.(); },
-  apres() { if (nav.arg === 'route') return apresRoute(); if (nav.arg === 'rayon') return apresRayon(); if (nav.arg !== 'prevoir') return; if (depuis) { const x = depuis; depuis = null; calculer(x); } else if (R) dessiner(); },
+  html(p) { p = nav.arg = Object.hasOwn(PARTIES, p || '') ? p : S.voyage.debut ? 'route' : 'prevoir'; return `${titre('Trajets', 'Tes arrêts de recharge, avec le vent, le froid et le relief.')}${onglets('trajet', PARTIES, p)}${{ prevoir: htmlPrevoir, route: htmlRoute, rayon: () => htmlRayon() + htmlIdees(), liste: htmlListe }[p]()}`; },
+  maj() { ({ prevoir: majPrevoir, route: majRoute, rayon: () => { majRayon(); majIdees(); } })[nav.arg]?.(); },
+  apres() { if (nav.arg === 'route') return apresRoute(); if (nav.arg === 'rayon') { apresRayon(); return apresIdees(); } if (nav.arg !== 'prevoir') return; if (depuis) { const x = depuis; depuis = null; calculer(x); } else if (R) dessiner(); },
 };
 const majPrevoir = () => { $('#retour').hidden = !S.trajet.retour; $('#quand').hidden = !S.trajet.programme; $('#repas').hidden = !S.trajet.repas; frais(); };
 const htmlPrevoir = () => `<div class="partage"><div class="bloc">${S.habituels.length ? `<div class="puces">${S.habituels.map(h => `<button data-a="habituel" data-id="${esc(h.id)}">${ico('repeat-2')}${court(h.de)} → ${court(h.a)}</button>`).join('')}</div>` : ''}${lieu('trajet.de', 'Départ')}${S.trajet.via ? lieu('trajet.via', 'En passant par') : ''}${lieu('trajet.a', 'Destination')}
@@ -90,8 +92,14 @@ async function unSens(de, a, soc, quand, minFin, st, dit, suite) {
       else { const w = brut.arrets[detour.indexOf(Math.max(...detour))]; exclus.add(dispos.find(x => x.lat === w.lat && x.lon === w.lon)); }
     }
   }
+  // Le même trajet à une autre heure, sans revérifier les détours
+  const lies = tr, haut = alti, essai = async t => {
+    const w = await Promise.all(lieux.map(async (l, i) => { const m = await A.meteo(l), h = new Date(+t + i / 2 * r0.duration * 1000); if (h - m.at(-1).t > 36e5) throw new Error('hors prévision'); return A.aLHeure(m, h); })), mouille = o.pluie || w.some(m => m.pluie > .3);
+    const q = C.profil(lies, v, { ...opt, pluie: mouille }, f => w[Math.round(f * 2)], haut), f = q.at(-1), x = C.planArrets(q, v, dispos, lim), a = lieux[0], b = lieux[2], c = C.cap([a.lon, a.lat], [b.lon, b.lat]);
+    return { t, e: f.e, total: x ? f.t + x.charge + x.arrets.length * 6 : Infinity, temp: w.reduce((s, m) => s + m.temp, 0) / 3, pluie: mouille, face: w.reduce((s, m) => s + m.vent * Math.cos((m.dir - c) * Math.PI / 180), 0) / 3 };
+  };
   const fin = prof[prof.length - 1], tx = p && +quand + (fin.t + p.charge + (p.pause || 0) + p.arrets.length * 6) * C.MIN;
-  return { p, prof, route, manque, via, repas, dispo: dispos, quand, ms, pluie, de, a, soc, froid, fin, alti, vitesse, fixe, perso, arrivee: p && new Date(tx) };
+  return { p, prof, route, manque, via, repas, essai, dispo: dispos, quand, ms, pluie, de, a, soc, froid, fin, alti, vitesse, fixe, perso, arrivee: p && new Date(tx) };
 }
 let R0 = null; // calcul en cours
 async function unPlan(st, dit, suite) {
@@ -201,11 +209,11 @@ function dessiner() {
 <div class="carte" id="carte" role="region" aria-label="Carte du trajet"></div>
 ${P.sens.map((x, i) => `<div class="bloc"><h2>Batterie${Y ? (i ? ', retour' : ', aller') : ' tout au long du trajet'}</h2><div id="g-soc${i}"></div>${x.alti ? `<h3>Dénivelé</h3><div id="g-alt${i}"></div>` : ''}</div>`).join('')}
 <div class="bloc"><h2>${Y ? 'Aller' : 'Étapes'}</h2>${corps[0]}</div>${Y ? `<div class="bloc"><h2>Retour, ${jour(Y.quand)}</h2>${corps[1]}</div>` : ''}
-${htmlDestination(P)}
+${htmlHeures()}${htmlDestination(P)}
 <div class="bloc"><h2>Partager les frais</h2><div class="deux">${champ('trajet.peage', 'Péages en tout (€)', 'number', 'placeholder="à saisir"')}${curseur('trajet.personnes', 'Personnes', 1, 5, 1, '')}</div><div id="frais"></div><p class="petit">Les péages ne sont pas calculés : aucun service gratuit fiable ne les donne au site.</p></div>
 ${arrets.length ? `<div class="bloc"><h2>Comment payer</h2>${badge.length ? `<p>${badge.length === arrets.length ? 'La carte bancaire n’est confirmée sur aucun de tes arrêts' : `La carte bancaire est confirmée sur ${arrets.length - badge.length} arrêt${arrets.length - badge.length > 1 ? 's' : ''} sur ${arrets.length}`}. Pars avec un badge multi-réseaux ou l’appli du réseau.</p>` : '<p class="ok">La carte bancaire suffit pour tout le trajet.</p>'}${[...new Map(arrets.map(a => [(a.reseau || a.nom) + C.paiement(a).court, a])).values()].map(a => rang(esc(a.reseau || a.nom), C.paiement(a).court)).join('')}</div>` : ''}
 <div class="bloc"><h2>C’est parti ?</h2><p>Suis ta batterie en route, même sans réseau, et sache tout de suite si tu dois ralentir.</p><button class="plein" data-a="demarrer-voyage">Démarrer le voyage</button></div>
-<div class="bloc"><h2>L’emmener avec toi</h2><p>Depuis Google Maps sur ton téléphone, tu peux envoyer ce trajet à l’écran de la voiture.</p><div class="boutons">${P.sens.map((x, i) => `<button data-a="trajet-voiture" data-s="${i}">${ico('car')}${Y ? (i ? 'Retour' : 'Aller') + ' v' : 'V'}ers ma voiture</button>`).join('')}<a class="bouton" ${lien(`https://waze.com/ul?ll=${ll(X.p.arrets[0] || X.a)}&navigate=yes`)}>Waze</a><button data-a="partager">${ico('share-2')}Partager</button><button data-a="ics-trajet">${ico('calendar-plus')}Agenda</button><button data-a="noter-plan">${ico('notebook-pen')}Noter ce trajet</button><button data-a="garder-trajet" aria-pressed="${connu}">${ico('star')}${connu ? 'Trajet habituel' : 'Garder ce trajet'}</button></div><p class="petit">À vérifier avant un départ important. L’état des bornes est celui déclaré par les opérateurs en ce moment, il aura changé quand tu arriveras.</p></div>${hypotheses(P)}`;
+<div class="bloc"><h2>L’emmener avec toi</h2><p>Depuis Google Maps sur ton téléphone, tu peux envoyer ce trajet à l’écran de la voiture.</p><div class="boutons">${P.sens.map((x, i) => `<button data-a="trajet-voiture" data-s="${i}">${ico('car')}${Y ? (i ? 'Retour' : 'Aller') + ' v' : 'V'}ers ma voiture</button>`).join('')}<a class="bouton" ${lien(`https://waze.com/ul?ll=${ll(X.p.arrets[0] || X.a)}&navigate=yes`)}>Waze</a><button data-a="partager">${ico('share-2')}Partager</button><button data-a="lien-trajet">${ico('smartphone')}Vers mon autre appareil</button><button data-a="imprimer">${ico('notebook-pen')}Imprimer</button><button data-a="ics-trajet">${ico('calendar-plus')}Agenda</button><button data-a="noter-plan">${ico('notebook-pen')}Noter ce trajet</button><button data-a="garder-trajet" aria-pressed="${connu}">${ico('star')}${connu ? 'Trajet habituel' : 'Garder ce trajet'}</button></div><p class="petit">À vérifier avant un départ important. L’état des bornes est celui déclaré par les opérateurs en ce moment, il aura changé quand tu arriveras.</p></div>${hypotheses(P)}`;
   strategies(); frais();
   P.sens.forEach((x, i) => {
     const pts = C.courbeBatterie(x.prof, x.p.arrets, x.soc), total = x.fin.km, xf = k => `${n(k)} km`;
@@ -228,6 +236,10 @@ nav.arretDe = b => sensDe(b).p.arrets[+b.dataset.i];
 Object.assign(actions, {
   calculer: () => calculer(),
   destination: () => chercherDestination(R.plans[R.vue]),
+  heures: () => comparerHeures(R.plans[R.vue].sens[0]),
+  'choisir-heure': b => { S.trajet.programme = true; S.trajet.quand = b.dataset.v; garder(); nav.afficher(); calculer(); },
+  async 'lien-trajet'() { const u = location.origin + location.pathname + '#/ouvrir/' + lienTrajet(R.o); try { if (navigator.share) await navigator.share({ title: 'Trajet Mon Scenic', url: u }); else { await navigator.clipboard.writeText(u); avis('Lien copié : ouvre-le sur ton autre appareil.'); } } catch (e) { if (e.name !== 'AbortError') avis('Partage impossible.'); } },
+  imprimer: () => print(),
   montagne: () => { S.trajet.montagne = true; garder(); nav.afficher(); calculer(); },
   etape: () => { if (S.trajet.via) { S.trajet.via = null; garder(); nav.afficher(); } else ouvrirEtape(); },
   'fini-etape': () => { $('dialog[open]')?.close(); nav.afficher(); },

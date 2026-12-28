@@ -98,4 +98,4 @@ dialog{border:1px solid var(--trait);border-radius:24px;background:var(--bloc);c
 @media(min-width:1180px){.partage{grid-template-columns:380px minmax(0,1fr)}.partage>.bloc:first-child{position:sticky;top:20px;max-height:calc(100dvh - 40px);overflow:auto}}
 @media(max-width:360px){.geant{font-size:42px}.deux{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition:none!important}.tourne{animation-duration:4s!important}}
-@media print{#cote,#onglets,.boutons{display:none}body{padding:0}}
+@media print{#cote,#onglets,#avis,.boutons,nav.choix,button,.carte,.strategies,.partage>.bloc:first-child,.graphique,.rang:has(button),.bloc:has(#heures),.bloc:has(#destination),.bloc:has(.graphique),.bloc:has([data-a=demarrer-voyage]),.bloc:has([data-a=lien-trajet]){display:none!important}body,#ecran{padding:0;margin:0}.partage{display:block}.bloc,li{break-inside:avoid}}

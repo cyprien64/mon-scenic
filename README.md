@@ -7,6 +7,7 @@ Compagnon non officiel du Renault Scenic E-Tech Grande Autonomie : vue d'ensembl
 - `js/etat.js` : données de l'utilisateur (`localStorage`), contrôle, migration, fusion entre appareils, copies du jour (IndexedDB).
 - `js/sources.js` : sources de données de la voiture. Une source = un objet avec `lire()` ; une panne n'efface jamais la saisie manuelle.
 - `js/voyage.js` : suivi d'un voyage (écart au plan, borne de secours) et d'une recharge en cours, sans réseau ; `js/ecrans/voyage.js` : leurs écrans, `#/trajet/route`, `#/trajet/rayon`, `#/trajet/liste` et `#/recharge/direct`. Rien n'est lu dans la voiture : l'utilisateur recopie le niveau de batterie.
+- `js/ecrans/idees.js` : idées de sorties (distances par la route) et comparaison des heures de départ. `#/chercher` : recherche dans les fonctions (`FONCTIONS` dans `js/contenu.js`, à compléter à chaque nouveauté), le guide et les notes. `#/ouvrir/…` : trajet reçu d'un autre appareil, contrôlé par `lireLien`.
 - `js/ecrans/arrivee.js` : bornes lentes près de la destination et place où la voiture est garée (gardée dans l'appareil). `planRepas` dans `js/calc.js` impose une borne vers l'heure du repas.
 - Adresses en `#/dashboard`, `#/trajet`, `#/recharge`, `#/statistiques`, `#/bornes`, `#/vehicule`, `#/parametres` ; `404.html` redirige les mêmes sans `#`.
 - Pas de compilation : pour essayer en local, `python3 -m http.server` dans ce dossier.

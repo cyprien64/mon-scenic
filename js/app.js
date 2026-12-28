@@ -82,12 +82,16 @@ const BAS = ['dashboard', 'trajet', 'recharge', 'bornes'];
 const ANCIENS = { '': 'dashboard', accueil: 'dashboard', charge: 'recharge/maison', carnet: 'recharge/historique', reglages: 'parametres' }; // anciennes adresses
 function menus(nom) {
   const parent = nom === 'voiture' ? 'vehicule' : nom, a = ([k, t, i], c = '') => `<a href="#/${k}" class="${c}" ${k === parent ? 'aria-current="page"' : ''}>${ico(i)}<span>${t}</span></a>`;
-  $('#cote').innerHTML = `<a class="marque" href="#/dashboard">${ico('zap')}<span>Mon Scenic</span></a><div>${MENU.map(x => a(x)).join('')}</div><div class="autres">${AUTRES.map(x => a(x)).join('')}</div>`;
+  $('#cote').innerHTML = `<a class="marque" href="#/dashboard">${ico('zap')}<span>Mon Scenic</span></a><a href="#/chercher" ${nom === 'chercher' ? 'aria-current="page"' : ''}>${ico('search')}<span>Rechercher</span></a><div>${MENU.map(x => a(x)).join('')}</div><div class="autres">${AUTRES.map(x => a(x)).join('')}</div>`;
   $('#onglets').innerHTML = MENU.filter(x => BAS.includes(x[0])).map(([k, t, i, c]) => a([k, c || t, i])).join('') + `<a href="#/plus" ${BAS.includes(parent) ? '' : 'aria-current="page"'}>${ico('menu')}<span>Plus</span></a>`;
 }
 function majEcran() { E[nav.nom].maj?.(); }
 function afficher() {
   let [nom, arg] = location.hash.replace(/^#\/?/, '').split('/');
+  if (nom === 'ouvrir') { // trajet envoyé depuis un autre appareil
+    const t = T.lireLien(location.hash.split('/').slice(2).join('/')); if (t) { Object.assign(S.trajet, t); garder(); }
+    history.replaceState(null, '', '#/trajet/prevoir'); [nom, arg] = ['trajet', 'prevoir']; setTimeout(() => avis(t ? 'Trajet reçu : touche « Calculer mon trajet ».' : 'Ce lien de trajet est abîmé.'), 300);
+  }
   if (Object.hasOwn(ANCIENS, nom)) { history.replaceState(null, '', '#/' + ANCIENS[nom]); [nom, arg] = ANCIENS[nom].split('/'); }
   if (!Object.hasOwn(E, nom)) nom = 'dashboard';
   nav.nom = nom; nav.arg = arg;

@@ -1,9 +1,20 @@
 import { $, C, E, S, actions, attente, cal, car, champ, curseur, duree, esc, eur, garder, ico, lien, menu, n, nav, prixNuit, retour, titre } from '../noyau.js';
-import { GUIDE, LISTES, LIENS, VOITURE, TECHNO, APPLIS } from '../contenu.js';
+import { FONCTIONS, GUIDE, LISTES, LIENS, VOITURE, TECHNO, APPLIS } from '../contenu.js';
 
 const lienExt = l => `<a class="menu" ${lien(l.u)}>${ico('smartphone')}<div><b>${l.nom}</b><span class="petit">${l.d}</span></div></a>`;
+// Recherche dans tout le site : fonctions, guide et notes
+const simple = s => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/[’']/g, ' ').toLowerCase();
+E.chercher = {
+  html: () => `${titre('Rechercher', 'Une fonction, une question, une de tes notes.')}<label>Que veux-tu faire ?<input type="search" id="cherche" placeholder="péage, garé, borne en panne…" autocomplete="off"></label><div class="bloc" id="trouve" aria-live="polite"></div>`,
+  maj() {
+    const mots = simple($('#cherche').value).split(/\s+/).filter(Boolean), va = t => { const s = simple(t); return mots.every(m => s.includes(m)); };
+    const f = FONCTIONS.filter(([, , t, d, c]) => va(`${t} ${d} ${c}`)), g = mots.length ? GUIDE.filter(x => va(x.titre + ' ' + x.intro + ' ' + x.html.replace(/<[^>]+>/g, ' '))) : [], m = mots.length ? S.notes.filter(x => va(x.texte)) : [];
+    $('#trouve').innerHTML = f.map(([h, i, t, d]) => menu(h, i, t, d)).join('') + g.map(x => menu('guide/' + x.id, 'book-open', x.titre, x.intro)).join('') + m.map(x => menu('vehicule/notes', 'notebook-pen', 'Ta note', esc(x.texte.slice(0, 80)))).join('') || '<p>Rien trouvé. Essaie un seul mot, plus court.</p>';
+  },
+  apres() { if (matchMedia('(hover:hover)').matches) $('#cherche').focus(); },
+};
 E.plus = {
-  html: () => `${titre('Plus', 'Tout le reste de ta voiture.')}<div class="grille"><div class="bloc">${menu('statistiques', 'chart-column', 'Statistiques', 'Consommation, dépenses, économies')}${menu('vehicule', 'car', 'Mon véhicule', 'Fiche, entretien, pneus, notes')}${menu('voiture', 'box', 'Ma voiture en 3D', 'Tourne autour, vois-la chez toi')}${menu('parametres', 'settings', 'Paramètres', 'Tarif, thème, sauvegarde')}</div>
+  html: () => `${titre('Plus', 'Tout le reste de ta voiture.')}<div class="bloc">${menu('chercher', 'search', 'Rechercher', 'Trouver une fonction, une réponse ou une note')}</div><div class="grille"><div class="bloc">${menu('statistiques', 'chart-column', 'Statistiques', 'Consommation, dépenses, économies')}${menu('vehicule', 'car', 'Mon véhicule', 'Fiche, entretien, pneus, notes')}${menu('voiture', 'box', 'Ma voiture en 3D', 'Tourne autour, vois-la chez toi')}${menu('parametres', 'settings', 'Paramètres', 'Tarif, thème, sauvegarde')}</div>
 <div class="bloc">${menu('guide', 'book-open', 'Guide', 'Apprendre, dépanner, entretenir')}${menu('livraison', 'list-checks', 'Jour de la livraison', 'Les points à vérifier')}${menu('couts', 'piggy-bank', 'Budget', 'Combien tu gagnes face à l’essence')}${menu('abos', 'credit-card', 'Abonnements de recharge', 'Lequel vaut le coup')}${menu('v2l', 'plug', 'Brancher un appareil', 'Combien de temps la batterie tient')}</div>
 <div class="bloc"><h2>Applis de recharge</h2>${APPLIS.map(lienExt).join('')}</div><div class="bloc"><h2>Sites utiles</h2>${LIENS.map(lienExt).join('')}</div></div><p class="petit">Site personnel, sans lien avec Renault. Tes données restent dans ce navigateur. Tes lieux sont envoyés aux services de carte, météo et bornes quand tu les cherches. Sources : MET Norway, © contributeurs OpenStreetMap (ODbL), Photon, OSRM, IGN, base nationale des bornes (transport.data.gouv.fr), supercharge.info, ODRÉ, RTE. Icônes Lucide (ISC), police Inter (OFL).</p>`,
 };

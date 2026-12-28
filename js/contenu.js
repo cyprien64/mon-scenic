@@ -90,6 +90,49 @@ export const VOYAGE = [
   { titre: 'À la montagne', points: ['Pneus hiver marqués 3PMSF, ou chaînes ou chaussettes à neige', 'Chaînes compatibles avec tes pneus, selon la notice', 'Chaînes essayées une fois à la maison', 'Lave-glace antigel, raclette et gants', 'État des cols et des routes'] },
 ];
 
+// Idées de sorties. Coordonnées des mairies : geo.api.gouv.fr
+export const IDEES = [
+  ['mer', [['Arcachon', 44.661, -1.171], ['Biarritz', 43.483, -1.558], ['Saint-Jean-de-Luz', 43.388, -1.664], ['La Rochelle', 46.16, -1.151], ['Royan', 45.623, -1.043], ['Les Sables-d’Olonne', 46.497, -1.784], ['Saint-Malo', 48.651, -2.023], ['Quiberon', 47.482, -3.121], ['Vannes', 47.658, -2.761], ['Honfleur', 49.42, 0.234], ['Étretat', 49.708, 0.205], ['Le Touquet-Paris-Plage', 50.52, 1.587], ['Wimereux', 50.77, 1.611], ['Cassis', 43.214, 5.54], ['Hyères', 43.12, 6.13], ['Nice', 43.696, 7.271], ['Menton', 43.776, 7.503], ['Collioure', 42.526, 3.083], ['Sète', 43.402, 3.696]]],
+  ['montagne', [['Annecy', 45.899, 6.129], ['Chamonix-Mont-Blanc', 45.924, 6.869], ['Saint-Lary-Soulan', 42.816, 0.321], ['Cauterets', 42.889, -0.114], ['Gavarnie-Gèdre', 42.785, 0.021], ['Font-Romeu-Odeillo-Via', 42.496, 2.033], ['Gérardmer', 48.07, 6.877], ['Villard-de-Lans', 45.071, 5.552], ['Briançon', 44.898, 6.644], ['Le Mont-Dore', 45.575, 2.81], ['Métabief', 46.774, 6.351], ['Embrun', 44.564, 6.496]]],
+  ['ville', [['Bordeaux', 44.838, -0.579], ['Toulouse', 43.605, 1.444], ['Lyon', 45.768, 4.835], ['Nantes', 47.218, -1.554], ['Strasbourg', 48.573, 7.752], ['Lille', 50.63, 3.071], ['Dijon', 47.322, 5.042], ['Montpellier', 43.599, 3.897], ['Avignon', 43.949, 4.805], ['Reims', 49.258, 4.032], ['Rouen', 49.443, 1.1], ['Rennes', 48.111, -1.68], ['Tours', 47.391, 0.689], ['Colmar', 48.079, 7.358], ['Albi', 43.927, 2.146], ['Carcassonne', 43.212, 2.353], ['Aix-en-Provence', 43.53, 5.447], ['Paris', 48.857, 2.352]]],
+  ['nature', [['Sarlat-la-Canéda', 44.89, 1.217], ['Rocamadour', 44.799, 1.618], ['Les Eyzies', 44.936, 1.012], ['Millau', 44.101, 3.078], ['Moustiers-Sainte-Marie', 43.846, 6.221], ['Vallon-Pont-d’Arc', 44.407, 4.395], ['Amboise', 47.413, 0.984], ['Chambord', 47.616, 1.517], ['Vézelay', 47.466, 3.746], ['Fontainebleau', 48.405, 2.702], ['Saint-Cirq-Lapopie', 44.464, 1.669], ['Conques-en-Rouergue', 44.547, 2.41], ['Gordes', 43.912, 5.201], ['Le Mont-Saint-Michel', 48.635, -1.511]]],
+].flatMap(([genre, l]) => l.map(([nom, lat, lon]) => ({ genre, nom, lat, lon })));
+// Index de la recherche : [adresse, icône, titre, description, autres mots]
+export const FONCTIONS = [
+  ['dashboard', 'layout-dashboard', 'Vue d’ensemble', 'Batterie, autonomie, conseils du jour', 'accueil niveau soc'],
+  ['dashboard', 'map-pin', 'Je suis garé ici', 'Retenir la place de la voiture', 'parking stationnement retrouver'],
+  ['trajet/prevoir', 'route', 'Préparer un trajet', 'Arrêts, durée, coût, aller-retour', 'itinéraire long vacances autoroute étape planifier'],
+  ['trajet/prevoir', 'euro', 'Partager les frais', 'Péages et prix par personne, après un calcul', 'peage covoiturage passagers'],
+  ['trajet/prevoir', 'clock', 'Quand partir', 'Comparer les heures de départ, après un calcul', 'meilleure heure vent pluie météo'],
+  ['trajet/prevoir', 'clock', 'Pause repas', 'Manger pendant la recharge', 'restaurant midi déjeuner dîner'],
+  ['trajet/prevoir', 'mountain', 'Mode montagne', 'Plus de marge, règle des pneus hiver', 'neige ski chaînes froid'],
+  ['trajet/prevoir', 'battery-charging', 'Recharger à destination', 'Bornes lentes près de l’arrivée, après un calcul', 'hôtel nuit location'],
+  ['trajet/prevoir', 'smartphone', 'Envoyer un trajet', 'Vers la voiture, le Mac ou l’iPhone', 'google maps lien partager waze'],
+  ['trajet/route', 'navigation', 'Suivre mon voyage', 'Batterie en route, prochaine borne', 'en route retard consommation'],
+  ['trajet/route', 'triangle-alert', 'Borne en panne', 'Borne de secours pendant un voyage', 'cassée marche pas hs secours'],
+  ['trajet/rayon', 'map', 'Jusqu’où aller', 'Zone atteignable sans recharger', 'rayon portée autonomie carte'],
+  ['trajet/rayon', 'leaf', 'Idées de sorties', 'Mer, montagne, ville ou nature à portée', 'week-end weekend balade visite'],
+  ['trajet/liste', 'list-checks', 'Avant de partir', 'Ce qu’il faut emporter et vérifier', 'liste valise câble départ'],
+  ['recharge/calcul', 'calculator', 'Calculer une recharge', 'Durée et coût, maison ou borne', 'temps prix combien'],
+  ['recharge/direct', 'zap', 'Recharge en cours', 'Heure de fin et coût en direct', 'suivre brancher débrancher'],
+  ['recharge/maison', 'clock', 'Recharge de nuit', 'Heures creuses, heure de début', 'tarif edf tempo cette nuit'],
+  ['recharge/semaine', 'calendar-plus', 'Plan de la semaine', 'Quels jours brancher', 'travail quotidien'],
+  ['recharge/historique', 'history', 'Historique des recharges', 'Tout ce que tu as noté', 'carnet tableur csv'],
+  ['bornes', 'map-pin', 'Trouver une borne', 'Autour de toi, prix, places libres', 'station prise ccs type 2 carte bancaire favorite'],
+  ['statistiques', 'chart-column', 'Statistiques', 'Consommation, dépenses, économies', 'graphique mois'],
+  ['vehicule/fiche', 'car', 'Fiche de la voiture', 'Capacité, autonomie, kilométrage', 'version modèle'],
+  ['vehicule/batterie', 'battery-charging', 'Santé de la batterie', 'Capacité estimée et habitudes', 'usure dégradation soh garantie'],
+  ['vehicule/entretien', 'wrench', 'Entretien', 'Révision, contrôle technique, dépenses', 'garage carnet'],
+  ['vehicule/pneus', 'circle-dot', 'Pneus', 'Pression et usure', 'gonflage hiver'],
+  ['vehicule/notes', 'notebook-pen', 'Mes notes', 'Codes, questions, réglages', 'mémo'],
+  ['voiture', 'box', 'Voiture en 3D', 'Tourner autour, tester ton garage', 'dimensions longueur largeur réalité augmentée'],
+  ['livraison', 'list-checks', 'Jour de la livraison', 'Les points à vérifier', 'réception neuve'],
+  ['couts', 'piggy-bank', 'Budget', 'Comparé à une voiture à essence', 'économies carburant'],
+  ['abos', 'credit-card', 'Abonnements', 'Lequel vaut le coup', 'ionity tesla badge réseau'],
+  ['v2l', 'plug', 'Brancher un appareil', 'Combien de temps la batterie tient', 'v2l camping prise électroménager'],
+  ['parametres', 'settings', 'Paramètres', 'Tarif, thème, sauvegarde, raccourci iPhone', 'exporter importer sombre clair copie mac synchroniser'],
+];
+
 // Prix indicatifs relevés en décembre 2026, modifiables dans Réglages. abo : par mois.
 export const RESEAUX = [
   { nom: 'Tesla', prix: 0.52, abo: 12.99, prixAbo: 0.40 },
