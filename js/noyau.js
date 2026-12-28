@@ -45,7 +45,7 @@ export function cal() { // écart entre ta conduite et le modèle
 }
 
 // ---------- Formats ----------
-export const n = (x, d = 0) => Number(x).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+export const n = (x, d = 0) => Number(x).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d }).replace(/^-(?=0(,0+)?$)/, ''); // jamais « -0 »
 export const eur = x => n(x, 2) + ' €';
 export const conso = x => S.uconso === 'kmkwh' ? `${n(100 / x, 1)} km/kWh` : `${n(x, 1)} kWh/100 km`;
 export const duree = m => { m = Math.round(m); const h = Math.floor(m / 60); return h ? `${h} h ${String(m % 60).padStart(2, '0')}` : `${m} min`; };
